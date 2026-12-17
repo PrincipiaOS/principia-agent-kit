@@ -25,7 +25,9 @@ brew install mgowtam/tap/principia
 
 ## Status
 
-Pre-release bootstrap (Phase 0). Build order and design:
+Pre-release bootstrap (Phase 0). **Repo is private during development** — it
+flips public at launch (nothing tested yet; the design doc is pre-launch
+work). Build order and design:
 [docs/cli-design.md](docs/cli-design.md) — reviewed 2026-12-17 (eng review,
 scope accepted as-is; 3 approved decisions recorded in its ledger).
 
@@ -34,9 +36,10 @@ blocks, arguments never leave the machine.
 
 ## Security
 
-Releases carry SLSA-style build provenance (`actions/attest-build-provenance`);
-the plugin runs one binary per hook with no shell interpolation of tool-call
-content. The CLI never handles user or third-party credentials — only the two
+Release artifacts carry build provenance (`actions/attest-build-provenance`).
+Design commitments (docs/cli-design.md §9–§10, not yet built): the plugin will
+run one binary per hook with no shell interpolation of tool-call content, and
+the CLI will never handle user or third-party credentials — only the two
 minted keys (`cpk_` control-plane, `evt_` evaluator), stored in the OS
 keychain.
 

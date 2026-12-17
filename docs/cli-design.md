@@ -1,6 +1,6 @@
 # principia CLI (agent-kit) — Requirements & Design
 
-*Status: draft 2026-12-17. Implements the CLI workstream of [`onboarding-individual-launch-plan.md`](../../principia-backend/docs/onboarding-individual-launch-plan.md) (§5, §5.1, §6; backend increments §4.2–§4.6). The wire contract is [hook-spec v0.2](../../exgress/docs/hook-spec.md) — this repo is its **first client**; the v0.2 renames (`identity.organization`, `policy_digest`) live in the data-plane design §6.3/§8.1 and are reproduced here verbatim. Requirement IDs use the `FR-A` prefix, disjoint from `FR-C`/`FR-D`/`FR-I`. Deviations from the launch plan or the data-plane design are pre-registered in §4.1 before build and confirmed in §14 after.*
+*Status: draft 2026-12-17. Implements the CLI workstream of the backend launch plan (`principia-backend/docs/onboarding-individual-launch-plan.md`, internal repo — §5, §5.1, §6; backend increments §4.2–§4.6). The wire contract is hook-spec v0.2 (`exgress/docs/hook-spec.md`; the v0.2 renames and wire examples live in the backend data-plane design §6.3/§8.1 and are reproduced here verbatim) — this repo is its **first client**. Requirement IDs use the `FR-A` prefix, disjoint from `FR-C`/`FR-D`/`FR-I`. Deviations from the launch plan or the data-plane design are pre-registered in §4.1 before build and confirmed in §14 after.*
 
 ## §1 Goal and role
 
@@ -164,7 +164,7 @@ Every hooks.json entry carries a ~10 s `timeout`; see §8 for the fail-closed wr
 
 | Endpoint | Auth | Used by | CLI requirement |
 |---|---|---|---|
-| `POST /api/v1/device-pairings` | none (IP rate-limited) | `login` | returns `{pairing_code, expires_at}`; codes 15 min, single-claim, ≥128 bits — settled 2026-12-17: 26 chars from the 32-char unambiguous alphabet (130 bits), hyphen-grouped display, stripped server-side (launch plan §4.4 as amended; ledger R3 closed) |
+| `POST /api/v1/device-pairings` | none (IP rate-limited) | `login` | returns `{pairing_code, expires_at}`; codes 15 min, single-claim, ≥128 bits — settled 2026-12-17: 26 chars of Crockford-style base32 (digits + letters minus I/L/O/U — exactly 32 symbols, 130 bits), hyphen-grouped display, stripped server-side (launch plan §4.4 as amended; ledger R3 closed) |
 | claim-status poll | none beyond code | `login` | CLI polls while waiting; **secrets return once, to the CLI**; hijacked pairing is a distinct loud terminal state |
 | `POST /api/v1/device-pairings/{code}:claim` | WorkOS human session (portal-side) | portal | CLI never calls this — the human claims, the CLI polls |
 | `GET /api/v1/packs/catalog` | `cpk_` | `packs list` | name, description, digest, rule summary, **coverage boundary** |
@@ -286,7 +286,7 @@ The verdict-source column mirrors the evaluator router as built (launch plan §1
 - **M2:** `mcp serve` (proxy mode, shown-and-doomed `tools/list`, per-server extraction); automatic sync; `run --` / `daemon` if beta demand says so; registry listings after the plugin is public.
 - **M3 (dependent, not in this repo's critical path):** the local Go engine — the CLI becomes the first consumer; dual-engine drift bounded by the synthesized corpus (launch plan §10).
 
-**M1 prerequisites (ledger R9):** repo bootstrap — git init, OSS license choice, GitHub repo, Homebrew tap repo — none of which exist yet; open source + SLSA + `brew install principia` are launch gates (launch plan §9).
+**M1 prerequisites (ledger R9):** repo bootstrap — git init, OSS license choice, GitHub repo, Homebrew tap repo — none of which exist yet; open source + SLSA + `brew install principia` are launch gates (launch plan §9). **Visibility (user decision, 2026-12-17): both repos are PRIVATE during development** — nothing tested yet and the design doc is pre-launch IP; the public flip is a launch-time step alongside the first SLSA-attested release. At flip: decide keep-vs-strip for the appended review record (private-repo links and the internal run id were already scrubbed 2026-12-17).
 
 **Build-order note (backend dependencies):** `check` + shadow + status-coverage + the receipts buffer are buildable **today** (the eval service is deployed; shadow needs no backend). `login` waits on §4.4 pairing endpoints; `packs` on §4.3; `sync` on §4.5 caps + §4.6 ingest extension.
 
@@ -306,7 +306,7 @@ The verdict-source column mirrors the evaluator router as built (launch plan §1
 
 ## REVIEW RECORD (plan-eng-review 2026-12-17)
 
-Fixed target: `docs/cli-design.md` — this file, the CLI requirements & design doc. Reviewer: ZCode `/plan-eng-review` (gstack). Evidence sources: principia-backend `app/eval/{schemas,evaluate}.py`, `app/services/call_logs.py`, live eval service probes (run 49962201479 success; `/health` 200; anonymous `/v1/evaluate` 401), web verification of the Claude Code hooks runtime, launch plan `onboarding-individual-launch-plan.md`.
+Fixed target: `docs/cli-design.md` — this file, the CLI requirements & design doc. Reviewer: ZCode `/plan-eng-review` (gstack). Evidence sources: principia-backend `app/eval/{schemas,evaluate}.py`, `app/services/call_logs.py`, live eval service probes (deploy run succeeded; `/health` 200; anonymous `/v1/evaluate` 401), web verification of the Claude Code hooks runtime, launch plan `onboarding-individual-launch-plan.md`.
 
 ### Scope record (complexity gate B, 2026-12-17)
 feature answers: no cuts proposed — M1 scope is the committed launch-plan scope (§12 here); M2/M3 deferrals stand
