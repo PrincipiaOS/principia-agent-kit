@@ -1,0 +1,165 @@
+// Package hookspec pins the two wire contracts `principia check` speaks
+// (docs/cli-design.md §5): hook-spec v0.2 `POST /v1/evaluate` — this repo is
+// the contract's first client — and the Claude Code PreToolUse hook
+// envelope. All types are additive-only within v0.x: unknown fields are
+// ignored on parse, never rejected.
+package hookspec
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// Verdict values on the evaluate wire.
+const (
+	VerdictAllow = "allow"
+	VerdictDeny  = "deny"
+)
+
+// Outcome values on allow responses — the additive coverage field (launch
+// decision D1, ledger R1). A deny never carries one.
+const (
+	OutcomePass          = "pass"
+	OutcomeNotApplicable = "not-applicable"
+)
+
+// NoPolicyRule is the evaluator's structured deny when the org has no
+// pinned pack. The CLI renders it as a guidance ALLOW, never deny-noise
+// (decision D2, ledger R2).
+const NoPolicyRule = "no_policy_pinned"
+
+// Identity is hook-spec v0.2 (the `account` → `organization` rename).
+type Identity struct {
+	Vendor       string         `json:"vendor"`
+	Organization string         `json:"organization"`
+	Agent        string         `json:"agent"`
+	Session      string         `json:"session"`
+	Claims       map[string]any `json:"claims,omitempty"`
+}
+
+// RequestMeta is the request half of the evaluate request.
+type RequestMeta struct {
+	Method   string `json:"method"`
+	Host     string `json:"host"`
+	Path     string `json:"path"`
+	Query    string `json:"query,omitempty"`
+	BodySHA  string `json:"body_sha256,omitempty"`
+	BodySize int    `json:"body_size,omitempty"`
+	Digest   string `json:"digest,omitempty"`
+	Tool     string `json:"tool"`
+}
+
+// EvaluateRequest is the CLI → evaluator body (§5.1 verbatim shape).
+type EvaluateRequest struct {
+	Identity  Identity       `json:"identity"`
+	Request   RequestMeta    `json:"request"`
+	Arguments map[string]any `json:"arguments,omitempty"`
+}
+
+// EvaluateResponse is the evaluator → CLI verdict. `policy_version` /
+// `policy_digest` are null on the no_policy_pinned denial; `outcome` is
+// present on allow responses only (D1).
+type EvaluateResponse struct {
+	Verdict          string `json:"verdict"`
+	Rule             string `json:"rule,omitempty"`
+	Reason           string `json:"reason,omitempty"`
+	CorrectiveAction string `json:"corrective_action,omitempty"`
+	PolicyVersion    string `json:"policy_version,omitempty"`
+	PolicyDigest     string `json:"policy_digest,omitempty"`
+	Outcome          string `json:"outcome,omitempty"`
+}
+
+// ParseEvaluateResponse decodes a 200 body. Unknown fields pass through
+// (v0.x additive rule); an unknown `verdict` or undecodable body is a typed
+// parse failure the caller renders fail-closed (hook-spec failure
+// semantics: there is no fail-open mode anywhere).
+func ParseEvaluateResponse(body []byte) (*EvaluateResponse, error) {
+	var resp EvaluateResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return nil, fmt.Errorf("evaluator response is not valid JSON: %w", err)
+	}
+	switch resp.Verdict {
+	case VerdictAllow, VerdictDeny:
+	default:
+		return nil, fmt.Errorf("unknown evaluator verdict %q", resp.Verdict)
+	}
+	switch resp.Outcome {
+	case "", OutcomePass, OutcomeNotApplicable:
+	default:
+		if resp.Verdict == VerdictDeny {
+			// Tolerated and stripped below: an out-of-contract field on a
+			// deny must not convert a policy denial into an
+			// evaluator_unavailable block.
+			break
+		}
+		return nil, fmt.Errorf("unknown evaluator outcome %q", resp.Outcome)
+	}
+	if resp.Verdict == VerdictDeny {
+		resp.Outcome = ""
+	}
+	return &resp, nil
+}
+
+// HookInput is the Claude Code → hook stdin schema (PreToolUse), pinned at
+// build per delta 4. Parsed only by the check adapter (ledger R12).
+type HookInput struct {
+	SessionID     string         `json:"session_id"`
+	ToolName      string         `json:"tool_name"`
+	ToolInput     map[string]any `json:"tool_input"`
+	ToolUseID     string         `json:"tool_use_id"`
+	Cwd           string         `json:"cwd"`
+	HookEventName string         `json:"hook_event_name"`
+}
+
+// ParseHookInput reads one hook JSON payload. Missing tool_name or an
+// undecodable body is an error — the adapter renders it as the §9
+// malformed-hook-input row (exit 2, fail-closed).
+func ParseHookInput(body []byte) (*HookInput, error) {
+	var in HookInput
+	if err := json.Unmarshal(body, &in); err != nil {
+		return nil, fmt.Errorf("hook input is not valid JSON: %w", err)
+	}
+	if strings.TrimSpace(in.ToolName) == "" {
+		return nil, fmt.Errorf("hook input has no tool_name")
+	}
+	if in.ToolInput == nil {
+		in.ToolInput = map[string]any{}
+	}
+	return &in, nil
+}
+
+// HookDecision is the permissionDecision value Claude Code acts on.
+const (
+	PermissionAllow = "allow"
+	PermissionDeny  = "deny"
+)
+
+// HookOutput is the exit-0 decision envelope (§5.2). Exit 2 + stderr is the
+// drift-proof floor under any envelope change (delta 4) — the envelope
+// render lives here, alone, so an adaptation is one edit.
+type HookOutput struct {
+	HookSpecificOutput HookSpecificOutput `json:"hookSpecificOutput"`
+}
+
+// HookSpecificOutput is the inner envelope.
+type HookSpecificOutput struct {
+	HookEventName            string `json:"hookEventName"`
+	PermissionDecision       string `json:"permissionDecision"`
+	PermissionDecisionReason string `json:"permissionDecisionReason,omitempty"`
+}
+
+// RenderHookOutput builds the exit-0 decision JSON.
+func RenderHookOutput(permission, reason string) []byte {
+	out := HookOutput{HookSpecificOutput: HookSpecificOutput{
+		HookEventName:            "PreToolUse",
+		PermissionDecision:       permission,
+		PermissionDecisionReason: reason,
+	}}
+	b, err := json.Marshal(out)
+	if err != nil {
+		// Structs of strings cannot fail to marshal; unreachable.
+		return []byte("{}")
+	}
+	return b
+}
