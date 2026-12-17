@@ -242,8 +242,13 @@ func (b *Buffer) checkLink(rec, prev *Record) error {
 		if rec.Seq == 1 && rec.PrevHash != GenesisHash {
 			return fmt.Errorf("first receipt at seq 1 must root at GenesisHash")
 		}
-		if rec.PrevHash == GenesisHash && rec.Seq != b.watermark+1 {
-			return fmt.Errorf("receipt seq %d re-roots at GenesisHash but seq is not watermark+1 (%d)", rec.Seq, b.watermark+1)
+		// A Genesis-rooted first record AT OR BELOW the watermark is an
+		// already-synced prefix — the normal state after the first flush —
+		// not a re-root to reject. Only a Genesis root AHEAD of the legal
+		// cursor is corruption; genuine rollback is caught by the
+		// last.Seq < watermark check in resume.
+		if rec.PrevHash == GenesisHash && rec.Seq > b.watermark+1 {
+			return fmt.Errorf("receipt seq %d re-roots at GenesisHash ahead of the watermark cursor (%d)", rec.Seq, b.watermark+1)
 		}
 		return nil
 	}
@@ -316,6 +321,9 @@ func (b *Buffer) Append(rec *Record) error {
 	}
 
 	if err := b.rotateIfNeededLocked(); err != nil {
+		// The rotation failure already counted whatever IT lost; the
+		// triggering record never made it to disk either — count it.
+		b.countDrop(1, "append lost to rotation failure")
 		return err
 	}
 	if _, err := b.w.Write(append(line, '\n')); err != nil {

@@ -592,6 +592,71 @@ func TestRotationRewriteFailureCountsAndRecovers(t *testing.T) {
 	_ = lost
 }
 
+// G5 regression — the brick the round-1 review tightening introduced: a
+// chain whose seq-1 record roots at Genesis, then a SUCCESSFUL flush
+// advances the watermark past 1 — every later Open must still accept the
+// file (a Genesis-rooted first record at or below the watermark is a
+// synced prefix, not a re-root), or every subsequent check drops its
+// receipt forever.
+func TestReopenAfterSyncWithGenesisRootOnDisk(t *testing.T) {
+	for _, lossSeq := range []uint64{0, 4} {
+		lossSeq := lossSeq
+		t.Run(fmt.Sprintf("loss_seq_%d", lossSeq), func(t *testing.T) {
+			dir := t.TempDir()
+			hermeticEnv(t, dir)
+			path := filepath.Join(dir, "receipts.jsonl")
+			cfg := &config.Config{ChainID: "chn_genesis0000000000", BufferPath: path}
+
+			b, err := Open(path, cfg.ChainID, Options{Config: cfg, Watermark: lossSeq})
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			for i := 1; i <= 5; i++ {
+				if err := b.Append(testRecord("s1", "Write", i)); err != nil {
+					t.Fatalf("append %d: %v", i, err)
+				}
+			}
+			if lossSeq > 0 && b.seq != lossSeq+5 {
+				t.Fatalf("seq %d after 5 appends from watermark %d, want %d", b.seq, lossSeq, lossSeq+5)
+			}
+			b.Close()
+
+			// A successful flush advances the watermark past the
+			// Genesis-rooted first record still on disk.
+			up := uploaderFunc(func(records []*Record) error { return nil })
+			b2, err := Open(path, cfg.ChainID, Options{Config: cfg, Watermark: lossSeq})
+			if err != nil {
+				t.Fatalf("open before flush: %v", err)
+			}
+			res, err := Flush(b2, up, 100)
+			if err != nil || res.Watermark != b2.seq {
+				b2.Close()
+				t.Fatalf("flush: %v watermark %d", err, res.Watermark)
+			}
+			b2.Close()
+			if cfg.WatermarkSeq < 1 {
+				t.Fatalf("watermark did not advance: %d", cfg.WatermarkSeq)
+			}
+
+			// THE brick: reopen with the watermark now past the on-disk
+			// Genesis root.
+			b3, err := Open(path, cfg.ChainID, Options{Config: cfg, Watermark: cfg.WatermarkSeq})
+			if err != nil {
+				t.Fatalf("reopen after sync must not reject a synced Genesis prefix: %v", err)
+			}
+			rec := testRecord("s1", "Write", 99)
+			if err := b3.Append(rec); err != nil {
+				b3.Close()
+				t.Fatalf("append after reopen: %v", err)
+			}
+			b3.Close()
+			if err := VerifyFile(path); err != nil {
+				t.Fatalf("verify after sync+reopen: %v", err)
+			}
+		})
+	}
+}
+
 type failingWriter struct{}
 
 func (failingWriter) Write(p []byte) (int, error) {

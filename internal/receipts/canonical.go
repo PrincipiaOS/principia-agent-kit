@@ -9,8 +9,10 @@
 // EXGRESS first (exgress: `go test ./internal/receipts -run
 // TestGoldenHashVectors -update`) and re-copies them here — never the
 // reverse, never from this side. Deltas from the upstream file are limited
-// to what M1 does not have: no Ed25519 batch-signing payload (delta 2) and
-// one additive export (CanonicalBytes) used for the CLI's request digest.
+// to what M1 does not have: no Ed25519 batch-signing payload (delta 2), and
+// one additive export (CanonicalValueBytes — canonical bytes WITHOUT the
+// receipt hash domain) for the CLI's request digest, whose preimage is a
+// different type than a receipt hash.
 package receipts
 
 import (
@@ -30,23 +32,12 @@ const recordHashDomain = "exgress.receipt.v1\n"
 // GenesisHash is the prev_hash sentinel for seq 1 of a receipt chain.
 const GenesisHash = "0000000000000000000000000000000000000000000000000000000000000000"
 
-// CanonicalBytes renders a JSON object as the domain-prefixed canonical
-// bytes the receipt hasher consumes (sorted keys, json.Number token
-// preservation).
-func CanonicalBytes(obj map[string]any) ([]byte, error) {
-	var buf bytes.Buffer
-	buf.WriteString(recordHashDomain)
-	if err := writeCanonicalValue(&buf, obj); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
 // CanonicalValueBytes renders a JSON object as canonical bytes WITHOUT the
 // receipt hash domain — for digests of non-receipt data. Injecting
 // `exgress.receipt.v1` into a request digest's preimage would be exactly
 // the cross-type confusion the domain string exists to prevent; the CLI's
-// composite request digest (internal/extract) uses this form.
+// composite request digest (internal/extract) uses this form. The receipt
+// hasher itself keeps its domain prefix (hashCanonicalObject, untouched).
 func CanonicalValueBytes(obj map[string]any) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := writeCanonicalValue(&buf, obj); err != nil {

@@ -168,10 +168,15 @@ func webFetch(in Input) (*Extraction, error) {
 	}
 	u, err := url.Parse(urlStr)
 	if err != nil {
-		return nil, &Error{Tool: in.Tool, Detail: fmt.Sprintf("url does not parse: %v", err)}
+		// The Detail reaches the deny JSON, the receipt, and a later
+		// consented sync — redact credentials-bearing input exactly like
+		// the extracted arguments (delta 11 applies to error text too).
+		return nil, &Error{Tool: in.Tool, Detail: fmt.Sprintf("url does not parse: %v", redactUserinfo(err))}
 	}
 	if u.Host == "" {
-		return nil, &Error{Tool: in.Tool, Detail: fmt.Sprintf("url %q has no host", urlStr)}
+		clean := *u
+		clean.User = nil
+		return nil, &Error{Tool: in.Tool, Detail: fmt.Sprintf("url %q has no host", clean.String())}
 	}
 	// Credential-bearing URLs (https://token@api.example.com/…) are a real
 	// WebFetch pattern: userinfo is stripped before the url enters the
@@ -200,4 +205,22 @@ func copyArgs(in map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+// redactUserinfo scrubs credential-bearing URL text from parse-error
+// messages: url.Parse errors quote the input, and the Detail flows into
+// the deny JSON, the receipt, and a later consented sync — the same
+// boundary delta 11 protects. The first '@' ends the userinfo (URLs
+// percent-encode literal '@' in credentials).
+func redactUserinfo(err error) string {
+	s := err.Error()
+	at := strings.Index(s, "@")
+	if at == -1 {
+		return s
+	}
+	start := 0
+	if i := strings.LastIndex(s[:at], "://"); i != -1 {
+		start = i + 3
+	}
+	return s[:start] + "[redacted]@" + s[at+1:]
 }
