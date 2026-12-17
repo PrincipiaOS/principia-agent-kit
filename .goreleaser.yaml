@@ -50,8 +50,12 @@ homebrew_casks:
     description: Policy enforcement + receipts for local AI coding agents (Principia)
     homepage: "https://principiaos.com"
     license: "Apache-2.0"
-    post_install: |
-      system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/principia"]
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/principia"]
+          end
 
 changelog:
   sort: asc
