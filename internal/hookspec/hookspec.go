@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 )
 
@@ -128,6 +129,12 @@ func ParseHookInput(body []byte) (*HookInput, error) {
 	var in HookInput
 	if err := dec.Decode(&in); err != nil {
 		return nil, fmt.Errorf("hook input is not valid JSON: %w", err)
+	}
+	// Decoder.Decode reads only the FIRST value; trailing data is a hook
+	// contract violation exactly like undecodable input (Unmarshal would
+	// have rejected it — keep that strictness).
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("hook input carries trailing data after the JSON object")
 	}
 	if strings.TrimSpace(in.ToolName) == "" {
 		return nil, fmt.Errorf("hook input has no tool_name")

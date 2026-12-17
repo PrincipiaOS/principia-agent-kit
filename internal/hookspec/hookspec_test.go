@@ -68,6 +68,8 @@ func TestParseHookInputFailures(t *testing.T) {
 	}{
 		{"garbage", `not json`},
 		{"array", `[1,2,3]`},
+		{"trailing_data", `{"tool_name":"Bash"} trailing garbage`},
+		{"trailing_object", `{"tool_name":"Bash"} {"tool_name":"Edit"}`},
 		{"no_tool_name", `{"session_id":"s","tool_input":{}}`},
 		{"empty_tool_name", `{"tool_name":"   "}`},
 	}
