@@ -1,9 +1,12 @@
 # GoReleaser v2 configuration for principia (agent-kit).
 # Publishes static multi-arch binaries and SHA-256 checksums to GitHub Releases.
 # Build provenance is attested by .github/workflows/release.yml (actions/attest-build-provenance).
-# Template: the exgress release machinery; the Homebrew formula is pushed to
-# the tap repo on every tag (TAP_GITHUB_TOKEN secret — a fine-grained PAT with
+# Template: the exgress release machinery; the Homebrew cask is pushed to the
+# tap repo on every tag (TAP_GITHUB_TOKEN secret — a fine-grained PAT with
 # contents:write on the tap repo; GITHUB_TOKEN is scoped to this repo only).
+# `brews` is deprecated (goreleaser v2.16+, caught by ci.yml's `check` step) —
+# homebrew_casks installs the pre-compiled binary directly; ours is unsigned,
+# so the cask strips the macOS quarantine bit post-install.
 version: 2
 
 project_name: principia
@@ -38,20 +41,17 @@ checksum:
   name_template: checksums.txt
   algorithm: sha256
 
-brews:
+homebrew_casks:
   - repository:
       owner: mgowtam
       name: tap
       token: "{{ .Env.TAP_GITHUB_TOKEN }}"
-    directory: Formula
     name: principia
     description: Policy enforcement + receipts for local AI coding agents (Principia)
     homepage: "https://principiaos.com"
     license: "Apache-2.0"
-    install: |
-      bin.install "principia"
-    test: |
-      system "#{bin}/principia", "--version"
+    post_install: |
+      system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/principia"]
 
 changelog:
   sort: asc
