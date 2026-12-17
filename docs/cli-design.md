@@ -236,7 +236,7 @@ One JSONL file (delta 7 path: `~/.local/share/principia/receipts.jsonl`; config:
 | `shadow` | flag; shadow records never leave the machine until an org exists to ingest them into, and then only via consented sync (delta 8) |
 | `decision_latency_ms` / `receipt_id` / `upstream_status` | as exgress |
 
-Writer properties: single-writer O_APPEND line-buffered writes; a kill mid-write can only truncate the tail — the reader tolerates and reports a torn trailing line (test: kill mid-write → file stays parseable, launch plan §11.3). **An append failure (disk full, I/O error) never blocks or denies the call** — the verdict is already in hand and blocking every tool call on a full disk contradicts NFR-A6; the drop is counted and surfaced in `status`, and rotation frees space first (ledger R13; test G5). Rotation per delta 7. Canonical hashing: `canonical.go` is copied from exgress `internal/receipts` (decision D3) with byte-identical behavior pinned by a shared golden-vector file present in both repos' contract suites. `sync` advances a persisted watermark (a config-side cursor, not policy state).
+Writer properties: single-writer O_APPEND line-buffered writes; a kill mid-write can only truncate the tail — the reader tolerates and reports a torn trailing line (test: kill mid-write → file stays parseable, launch plan §11.3). **An append failure (disk full, I/O error) never blocks or denies the call** — the verdict is already in hand and blocking every tool call on a full disk contradicts NFR-A6; the drop is counted and surfaced in `status`, and rotation frees space first (ledger R13; test G5). Rotation per delta 7. Canonical hashing: `canonical.go` is copied from exgress `internal/receipts` (decision D3) with byte-identical behavior pinned by the shared golden vectors — `exgress/internal/receipts/testdata/hash_vectors.json`, generated 2026-12-17 (T4); agent-kit's contract suite runs the identical file from Phase 1. `sync` advances a persisted watermark (a config-side cursor, not policy state).
 
 ## §8 Claude Code plugin (FR-A8)
 
@@ -255,10 +255,10 @@ Exit codes are the enforcement surface; Claude Code blocks **only on exit 2**. T
 | Inside `principia check` | Wrapper emits | Effect in Claude Code |
 |---|---|---|
 | allow verdict (`pass` only) | exit 0 + allow JSON (`permissionDecision: "allow"`) | call proceeds |
-| deny verdict (fail, fault-bearing indeterminate, fault-bearing not-applicable) | exit 0 + deny JSON (`permissionDecision: "deny"`, reason + corrective action) | call blocked, reason rendered |
+| deny verdict (fail, fault-bearing indeterminate, fault-bearing not-applicable) and extraction failure | exit 0 + deny JSON (`permissionDecision: "deny"`, reason + corrective action) | call blocked, reason rendered |
 | shadow / not-configured | exit 0 + allow JSON + guidance reason | call proceeds, calmly labeled |
 | keyed, no pack pinned (`rule: "no_policy_pinned"`, decision D2) | exit 0 + allow JSON + guidance reason, receipt `not_configured` | call proceeds, guidance rendered; enforcement starts post-pin |
-| evaluator unreachable, timeout, non-200, garbage body, quota block, malformed hook input, extraction failure, bug, panic | **exit 2** + stderr explanation (`code: …`) | call **blocked** — fail-closed |
+| evaluator unreachable, timeout, non-200, garbage body, quota block, malformed hook input, bug, panic | **exit 2** + stderr explanation (`code: …`) | call **blocked** — fail-closed |
 
 The verdict-source column mirrors the evaluator router as built (launch plan §15: `pass` is the only unconditional allow; fault-bearing not-applicables deny; unknown outcomes deny). Every exit-2 path still writes a receipt (§7) — internal failures are receipts with codes, not exceptions. `onFailure` semantics are additionally guaranteed by the `|| exit 2` wrapper (§8). This table is the golden test matrix (§11) — it is gated by the kill-the-binary E2E, a launch gate. **One code-level mapping function implements this table (ledger R11); §6.3's steps and §11's golden cases derive from it — never edit one location alone.**
 
@@ -500,7 +500,7 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Surfaced by: R3 — 10 chars × 32-alphabet = 2^50 ≈ 50 bits, not ≥128
   - Files: `onboarding-individual-launch-plan.md` §4.4
   - Verify: spec names a ≥128-bit encoding (≥26 chars @32-alphabet or 22 chars base64url) before the §4.4 build starts
-- [ ] **T4 (P2, human: ~1h / CC: ~10min)** — exgress — export golden hash vectors
+- [x] **T4 (P2, human: ~1h / CC: ~10min)** — exgress — export golden hash vectors
   - Surfaced by: R15/D3 — byte-identical canonical hashing across repos
   - Files: `internal/receipts` tests → committed vectors file (record → canonical bytes → hash triples)
   - Verify: the copied `canonical.go` in agent-kit passes the identical vectors
