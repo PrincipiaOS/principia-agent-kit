@@ -1,0 +1,94 @@
+# GoReleaser v2 configuration for principia (agent-kit).
+# Publishes static multi-arch binaries and SHA-256 checksums to GitHub Releases.
+# Build provenance is attested by .github/workflows/release.yml (actions/attest-build-provenance).
+# Template: the exgress release machinery; the Homebrew formula is pushed to
+# the tap repo on every tag (TAP_GITHUB_TOKEN secret — a fine-grained PAT with
+# contents:write on the tap repo; GITHUB_TOKEN is scoped to this repo only).
+version: 2
+
+project_name: principia
+
+builds:
+  - id: principia
+    main: ./cmd/principia
+    binary: principia
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{.Date}}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+brews:
+  - repository:
+      owner: mgowtam
+      name: tap
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    directory: Formula
+    name: principia
+    description: Policy enforcement + receipts for local AI coding agents (Principia)
+    homepage: "https://principiaos.com"
+    license: "Apache-2.0"
+    install: |
+      bin.install "principia"
+    test: |
+      system "#{bin}/principia", "--version"
+
+changelog:
+  sort: asc
+  use: github
+  groups:
+    - title: Security
+      regexp: '^.*security(\(.+\))?:.+$'
+      order: 0
+    - title: Features
+      regexp: '^.*(feat|check|receipts|pairing|packs|plugin|shadow|sync)(\(.+\))?:.+$'
+      order: 1
+    - title: Fixes
+      regexp: '^.*fix(\(.+\))?:.+$'
+      order: 2
+    - title: Documentation & Benchmarks
+      regexp: '^.*(docs|bench)(\(.+\))?:.+$'
+      order: 3
+    - title: Other
+      order: 999
+  filters:
+    exclude:
+      - '^Merge pull request'
+      - '^Merge branch'
+
+release:
+  github:
+    owner: mgowtam
+    name: principia-agent-kit
+  footer: |
+    ## Install
+
+    **Homebrew:**
+    ```sh
+    brew install mgowtam/tap/principia
+    ```
+
+    **Verify checksums:**
+    ```sh
+    shasum -a 256 -c checksums.txt --ignore-missing
+    ```
