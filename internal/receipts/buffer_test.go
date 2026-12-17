@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -232,10 +233,18 @@ func TestBufferSurvivesKillMidWrite(t *testing.T) {
 	if os.Getenv("GO_HELPER_WRITER") == "1" {
 		// Helper process: append until SIGKILLed. The parent passes its
 		// own buffer path — t.TempDir() would mint a different directory
-		// in this fresh process.
+		// in this fresh process. A small cap (GO_HELPER_CAP) keeps
+		// rotation firing during the loop so the kill can land inside
+		// rotateIfNeededLocked as well as between plain appends.
 		path := os.Getenv("GO_HELPER_PATH")
 		chainID := "chn_killtest0000000000"
-		cfg := &config.Config{ChainID: chainID, BufferPath: path}
+		capBytes := int64(config.DefaultBufferCapBytes)
+		if v := os.Getenv("GO_HELPER_CAP"); v != "" {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+				capBytes = n
+			}
+		}
+		cfg := &config.Config{ChainID: chainID, BufferPath: path, BufferCapBytes: capBytes}
 		b, err := Open(path, chainID, Options{Config: cfg})
 		if err != nil {
 			os.Exit(3)
@@ -244,29 +253,47 @@ func TestBufferSurvivesKillMidWrite(t *testing.T) {
 			if err := b.Append(testRecord("s1", "Write", i)); err != nil {
 				os.Exit(4)
 			}
+			// Liveness heartbeat: file size is not a reliable progress
+			// signal once rotation bounds the buffer below the parent's
+			// old kill threshold.
+			if i%25 == 0 {
+				_ = os.WriteFile(path+".beat", []byte(strconv.Itoa(i)), 0o600)
+			}
 		}
 	}
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "receipts.jsonl")
+	// Round 1: default cap (kill lands between plain appends). Round 2:
+	// a 2 KiB cap so rotation fires continuously during the loop — the
+	// kill can then land inside rotateIfNeededLocked too.
+	for _, capBytes := range []int64{0, 2048} {
+		killRound(t, dir, capBytes)
+	}
+}
+
+func killRound(t *testing.T, dir string, capBytes int64) {
+	t.Helper()
+	path := filepath.Join(dir, fmt.Sprintf("receipts-%d.jsonl", capBytes))
 	chainID := "chn_killtest0000000000"
 
 	cmd := exec.Command(os.Args[0], "-test.run=TestBufferSurvivesKillMidWrite")
 	cmd.Env = append(os.Environ(),
 		"GO_HELPER_WRITER=1",
 		"GO_HELPER_PATH="+path,
-		config.EnvConfigPath+"="+filepath.Join(dir, "config.toml"),
+		"GO_HELPER_CAP="+strconv.FormatInt(capBytes, 10),
+		config.EnvConfigPath+"="+filepath.Join(dir, fmt.Sprintf("config-%d.toml", capBytes)),
 		config.EnvDataHome+"="+dir,
 	)
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start helper: %v", err)
 	}
 
-	// Wait until the helper has committed a few records, then SIGKILL it.
+	// Wait until the helper's heartbeat proves progress, then SIGKILL it
+	// at an arbitrary byte boundary.
 	deadline := time.Now().Add(15 * time.Second)
 	killed := false
 	for time.Now().Before(deadline) {
-		if info, err := os.Stat(path); err == nil && info.Size() > 4096 {
+		if _, err := os.Stat(path + ".beat"); err == nil {
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
 			killed = true
@@ -299,7 +326,11 @@ func TestBufferSurvivesKillMidWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan after kill: %v", err)
 	}
-	if snap.Count == 0 {
+	// With the default cap the kill always lands between plain appends, so
+	// records must survive; with the small cap the kill can land inside a
+	// rotation's truncate→rewrite window, where an empty-after-repair file
+	// is a legal outcome.
+	if snap.Count == 0 && capBytes == 0 {
 		t.Fatalf("no receipts survived the kill")
 	}
 	if snap.TornTail {
@@ -500,6 +531,71 @@ func TestFlushWatermarkContract(t *testing.T) {
 	if cfg.WatermarkSeq != 5 {
 		t.Fatalf("config watermark %d, want 5", cfg.WatermarkSeq)
 	}
+}
+
+// G6 — rotation fires under disk pressure, so the REWRITE itself can fail:
+// the kept suffix must be counted lost, the chain must reset honestly (no
+// appends linking to hashes no longer on disk), and the buffer must stay
+// openable.
+func TestRotationRewriteFailureCountsAndRecovers(t *testing.T) {
+	dir := t.TempDir()
+	hermeticEnv(t, dir)
+	path := filepath.Join(dir, "receipts.jsonl")
+	cfg := &config.Config{ChainID: "chn_rotfail000000000", BufferPath: path, BufferCapBytes: 1024}
+
+	b, err := Open(path, cfg.ChainID, Options{Config: cfg})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	for i := 1; i <= 5; i++ {
+		if err := b.Append(testRecord("s1", "Write", i)); err != nil {
+			t.Fatalf("append %d: %v", i, err)
+		}
+	}
+
+	// Force the next rotation's rewrite to fail.
+	b.mu.Lock()
+	b.w = failingWriter{}
+	b.mu.Unlock()
+	err = b.Append(testRecord("s1", "Write", 6))
+	if err == nil || !strings.Contains(err.Error(), "rewrite") {
+		b.Close()
+		t.Fatalf("rotation rewrite must fail under injection, got %v", err)
+	}
+	lost := int(cfg.DroppedReceipts)
+	if lost == 0 {
+		b.Close()
+		t.Fatalf("the rewrite failure must count the kept receipts lost (delta 7 loud-loss rule)")
+	}
+	b.Close()
+
+	// The buffer reopens cleanly and the chain continues from the reset
+	// state (seq seeded from the watermark, prev = Genesis).
+	if err := VerifyFile(path); err != nil {
+		t.Fatalf("the truncated buffer must stay a verifiable (empty) chain: %v", err)
+	}
+	b2, err := Open(path, cfg.ChainID, Options{Config: cfg})
+	if err != nil {
+		t.Fatalf("reopen after rewrite failure: %v", err)
+	}
+	defer b2.Close()
+	rec := testRecord("s1", "Write", 99)
+	if err := b2.Append(rec); err != nil {
+		t.Fatalf("append after recovery: %v", err)
+	}
+	if rec.Seq != cfg.WatermarkSeq+1 || rec.PrevHash != GenesisHash {
+		t.Fatalf("post-failure chain did not re-root honestly: seq %d prev %.12s, want %d/Genesis", rec.Seq, rec.PrevHash, cfg.WatermarkSeq+1)
+	}
+	if err := VerifyFile(path); err != nil {
+		t.Fatalf("verify after recovery append: %v", err)
+	}
+	_ = lost
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write(p []byte) (int, error) {
+	return 0, fmt.Errorf("simulated disk-full during rotation rewrite")
 }
 
 type uploaderFunc func([]*Record) error

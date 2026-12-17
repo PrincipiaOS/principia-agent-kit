@@ -130,6 +130,26 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
+// R6 — budgets are clamped under the hook runtime timeout, never rejected
+// (a loud config error would block every call over a nit).
+func TestBudgetClamping(t *testing.T) {
+	dir := hermetic(t)
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"),
+		[]byte("connect_timeout_ms = 30000\noverall_timeout_ms = 30000\n"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.OverallTimeoutMS > MaxOverallTimeoutMS {
+		t.Fatalf("overall budget %d exceeds the runtime-timeout ceiling %d", cfg.OverallTimeoutMS, MaxOverallTimeoutMS)
+	}
+	if cfg.ConnectTimeoutMS > cfg.OverallTimeoutMS {
+		t.Fatalf("connect budget %d exceeds overall %d", cfg.ConnectTimeoutMS, cfg.OverallTimeoutMS)
+	}
+}
+
 func TestTOMLSubset(t *testing.T) {
 	kv, err := parseTOMLSubset("# comment\nchain_id = \"chn_x\"\nwatermark_seq = 3\nsync_consented = true\nquoted = \"line\\nbreak and \\\"quote\\\"\"\n")
 	if err != nil {

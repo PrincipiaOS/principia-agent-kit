@@ -23,6 +23,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -46,6 +47,7 @@ type Options struct {
 type Buffer struct {
 	mu     sync.Mutex
 	f      *os.File
+	w      io.Writer // the append sink; = f, swappable in tests for fault injection
 	lock   *os.File
 	path   string
 	closed bool
@@ -110,6 +112,7 @@ func Open(path, chainID string, opts Options) (*Buffer, error) {
 		return nil, fmt.Errorf("open receipts buffer: %w", err)
 	}
 	b.f = f
+	b.w = f
 
 	if err := b.resume(); err != nil {
 		b.releaseLock()
@@ -183,12 +186,16 @@ func (b *Buffer) resume() error {
 	}
 
 	if last != nil {
+		// Detectable external damage (truncation/rollback below the
+		// watermark): failing closed HERE keeps it a precise corruption
+		// error instead of a delayed brick — the next append would emit a
+		// gap every later Open rejects.
+		if last.Seq < b.watermark {
+			return fmt.Errorf("receipts buffer ends at seq %d, below the watermark %d — the tail was truncated or rolled back; refusing to continue the chain", last.Seq, b.watermark)
+		}
 		b.seq = last.Seq
 		b.lastHash = last.Hash
 	} else {
-		b.seq = b.watermark
-	}
-	if b.seq < b.watermark {
 		b.seq = b.watermark
 	}
 	return nil
@@ -213,10 +220,11 @@ func parseLine(line []byte) (*Record, error) {
 // hashes are computed at write time; full re-hash verification is
 // VerifyFile's job (offline), not the per-call hot path's.
 //
-// The first record admits two re-rooted shapes by design: a rotated buffer
-// whose dropped prefix it references (seq > 1, prev = dropped history) and
-// a re-rooted chain after buffer loss (seq = watermark+1, prev = Genesis).
-// From the second record on, linkage is strict.
+// The first record admits exactly two re-rooted shapes: a rotated buffer
+// whose dropped prefix it references (seq > 1, prev = dropped history,
+// never Genesis) and a re-rooted chain after buffer loss (seq =
+// watermark+1, prev = Genesis). From the second record on, linkage is
+// strict.
 func (b *Buffer) checkLink(rec, prev *Record) error {
 	if rec.ChainID != b.chainID {
 		return fmt.Errorf("receipt seq %d carries chain_id %q, config has %q — refuse to fork the chain", rec.Seq, rec.ChainID, b.chainID)
@@ -230,6 +238,12 @@ func (b *Buffer) checkLink(rec, prev *Record) error {
 		}
 		if len(rec.PrevHash) != 64 {
 			return fmt.Errorf("receipt seq %d has no well-formed prev_hash", rec.Seq)
+		}
+		if rec.Seq == 1 && rec.PrevHash != GenesisHash {
+			return fmt.Errorf("first receipt at seq 1 must root at GenesisHash")
+		}
+		if rec.PrevHash == GenesisHash && rec.Seq != b.watermark+1 {
+			return fmt.Errorf("receipt seq %d re-roots at GenesisHash but seq is not watermark+1 (%d)", rec.Seq, b.watermark+1)
 		}
 		return nil
 	}
@@ -304,8 +318,8 @@ func (b *Buffer) Append(rec *Record) error {
 	if err := b.rotateIfNeededLocked(); err != nil {
 		return err
 	}
-	if _, err := b.f.Write(append(line, '\n')); err != nil {
-		b.countDrop("append failed")
+	if _, err := b.w.Write(append(line, '\n')); err != nil {
+		b.countDrop(1, "append failed")
 		return fmt.Errorf("append receipt: %w", err)
 	}
 
@@ -379,7 +393,7 @@ func (b *Buffer) rotateIfNeededLocked() error {
 		droppedUnsynced++
 	}
 	if droppedUnsynced > 0 {
-		b.countDrop(fmt.Sprintf("rotation dropped %d unsynced receipts", droppedUnsynced))
+		b.countDrop(droppedUnsynced, fmt.Sprintf("rotation dropped %d unsynced receipts", droppedUnsynced))
 	}
 	if keep >= len(lines) {
 		// Everything dropped: reset to an empty file, seq seeded from the
@@ -398,23 +412,31 @@ func (b *Buffer) rotateIfNeededLocked() error {
 	}
 	// The fd is O_APPEND, so a plain write lands at offset 0 on the freshly
 	// truncated file — and WriteAt would be refused on an O_APPEND fd.
-	if _, err := b.f.Write(kept); err != nil {
+	if _, err := b.w.Write(kept); err != nil {
+		// Rotation fires under disk pressure (the file is at cap), so the
+		// rewrite itself can fail: reset the chain honestly — the kept
+		// suffix is lost and must be counted (delta 7's loud-loss rule),
+		// and the next append must not link to hashes no longer on disk.
+		_ = b.f.Truncate(0)
+		b.seq = b.watermark
+		b.lastHash = GenesisHash
+		b.countDrop(len(lines)-keep, fmt.Sprintf("rotation rewrite failed; %d kept receipts lost", len(lines)-keep))
 		return fmt.Errorf("rewrite receipts buffer during rotation: %w", err)
 	}
 	return nil
 }
 
-// countDrop records a lost receipt loudly: the in-memory counter plus the
+// countDrop records lost receipts loudly: the in-memory counter plus the
 // config persistence when available (the check process is short-lived; the
 // counter must outlive it to surface in `status`). A config-save failure is
 // swallowed — the drop is counted either way and must not mask the
 // original error.
-func (b *Buffer) countDrop(reason string) {
-	b.dropped++
+func (b *Buffer) countDrop(n int, reason string) {
+	b.dropped += uint64(n)
 	if b.cfg == nil {
 		return
 	}
-	b.cfg.DroppedReceipts++
+	b.cfg.DroppedReceipts += uint64(n)
 	_ = b.cfg.Save()
 	_ = reason
 }

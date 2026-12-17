@@ -26,6 +26,13 @@ const (
 	DefaultConnectTimeoutMS = 2000
 	DefaultOverallTimeoutMS = 5000
 
+	// MaxOverallTimeoutMS clamps the configurable budgets under the ~10 s
+	// hook runtime timeout (ledger R6: a budget at or past the runtime
+	// kill converts a slow evaluator into an allow — the one fail-open
+	// residual must stay process-level pathology only). 8 s leaves
+	// headroom for process spawn + rendering.
+	MaxOverallTimeoutMS = 8000
+
 	// DefaultBufferCapBytes is the JSONL buffer rotation cap (delta 7).
 	DefaultBufferCapBytes = 16 << 20 // 16 MiB
 
@@ -131,6 +138,21 @@ func Load() (*Config, error) {
 	applyKV(cfg, kv)
 	if c := cfg.ChainID; c != "" && !chainIDShape.MatchString(c) {
 		return nil, fmt.Errorf("config %s: chain_id %q is malformed (want chn_<16 hex>) — receipts chain under it; refusing to guess", configPath, c)
+	}
+	// Clamp, don't reject: a budget past the hook runtime timeout would
+	// reintroduce the R6 fail-open residual on ordinary failures, but
+	// failing loud here would block every call over a config nit.
+	if cfg.OverallTimeoutMS > MaxOverallTimeoutMS {
+		cfg.OverallTimeoutMS = MaxOverallTimeoutMS
+	}
+	if cfg.OverallTimeoutMS <= 0 {
+		cfg.OverallTimeoutMS = DefaultOverallTimeoutMS
+	}
+	if cfg.ConnectTimeoutMS <= 0 || cfg.ConnectTimeoutMS > cfg.OverallTimeoutMS {
+		cfg.ConnectTimeoutMS = DefaultConnectTimeoutMS
+		if cfg.ConnectTimeoutMS > cfg.OverallTimeoutMS {
+			cfg.ConnectTimeoutMS = cfg.OverallTimeoutMS
+		}
 	}
 	return cfg, nil
 }

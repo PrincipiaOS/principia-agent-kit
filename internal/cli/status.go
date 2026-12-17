@@ -90,8 +90,10 @@ func coverageLines(tail []receipts.Record) []string {
 		case rec.Outcome == hookspec.OutcomeNotApplicable:
 			notApplicable++
 		case rec.Outcome == hookspec.OutcomePass,
-			rec.Outcome == "" && rec.Code == receipts.CodeOK,              // pre-D1 allow: conservatively decided
-			rec.Outcome == "" && rec.Code == receipts.CodePolicyViolation: // denies are always decided
+			rec.Code == receipts.CodeOK || rec.Code == receipts.CodePolicyViolation:
+			// Decided: D1's pass, denies (always decided), pre-D1
+			// outcome-less allows, and any additive outcome value the CLI
+			// does not know yet (an allow decided under some policy).
 			decided++
 		default:
 			// Internal failures and extraction blocks are neither decided
@@ -111,10 +113,12 @@ func coverageLines(tail []receipts.Record) []string {
 }
 
 // fingerprint renders the safe credential form (§10: fingerprints only,
-// never full secrets).
+// never full secrets — a short or malformed credential is never rendered
+// at all, since that is exactly the case where a render could be the whole
+// secret).
 func fingerprint(token string) string {
-	if len(token) <= 8 {
-		return "…" + token
+	if len(token) < 16 {
+		return "(credential set; too short to fingerprint)"
 	}
 	return token[:8] + "…" + token[len(token)-4:]
 }

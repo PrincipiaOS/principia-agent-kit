@@ -60,14 +60,16 @@ type Extraction struct {
 // Digest computes the composite digest: SHA-256 over
 // method \0 host \0 path \0 query \0 canonicalJSON(arguments), the same
 // five-part shape as the exgress request digest, with the extracted
-// arguments as the body-analogue. All Bash calls share one digest by
-// design — unclassified calls are the same request shape to the engine.
+// arguments as the body-analogue — canonicalized WITHOUT the receipt hash
+// domain (the receipt domain marks receipt-hash preimages; a request
+// digest is a different type). All Bash calls share one digest by design —
+// unclassified calls are the same request shape to the engine.
 func (e *Extraction) Digest() (string, error) {
 	args := e.Arguments
 	if args == nil {
 		args = map[string]any{}
 	}
-	canonical, err := receipts.CanonicalBytes(args)
+	canonical, err := receipts.CanonicalValueBytes(args)
 	if err != nil {
 		return "", fmt.Errorf("canonicalize arguments for digest: %w", err)
 	}
@@ -171,13 +173,24 @@ func webFetch(in Input) (*Extraction, error) {
 	if u.Host == "" {
 		return nil, &Error{Tool: in.Tool, Detail: fmt.Sprintf("url %q has no host", urlStr)}
 	}
+	// Credential-bearing URLs (https://token@api.example.com/…) are a real
+	// WebFetch pattern: userinfo is stripped before the url enters the
+	// evaluate request, the receipt, and any later consented sync (the
+	// payload boundary is extracted arguments — never ship a secret that
+	// happened to be in the input; §14 as-built note 11).
+	extractedURL := urlStr
+	if u.User != nil {
+		clean := *u
+		clean.User = nil
+		extractedURL = clean.String()
+	}
 	return &Extraction{
 		Tool:      in.Tool,
 		Method:    MethodFetch,
 		Host:      u.Host,
 		Path:      u.EscapedPath(),
 		Query:     u.RawQuery,
-		Arguments: map[string]any{"url": urlStr, "host": u.Host},
+		Arguments: map[string]any{"url": extractedURL, "host": u.Host},
 	}, nil
 }
 

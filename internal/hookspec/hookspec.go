@@ -6,6 +6,7 @@
 package hookspec
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -86,14 +87,16 @@ func ParseEvaluateResponse(body []byte) (*EvaluateResponse, error) {
 	}
 	switch resp.Outcome {
 	case "", OutcomePass, OutcomeNotApplicable:
+		// Known values: deny never carries one (normalized below).
 	default:
+		// Unknown outcome on an allow is an additive v0.x evolution
+		// (e.g. a third value added server-side): tolerate and keep it
+		// verbatim for the receipt — rejecting it would convert every
+		// allow into a global evaluator_unavailable deny storm, the §13
+		// worst case. Coverage treats it as decided.
 		if resp.Verdict == VerdictDeny {
-			// Tolerated and stripped below: an out-of-contract field on a
-			// deny must not convert a policy denial into an
-			// evaluator_unavailable block.
-			break
+			resp.Outcome = ""
 		}
-		return nil, fmt.Errorf("unknown evaluator outcome %q", resp.Outcome)
 	}
 	if resp.Verdict == VerdictDeny {
 		resp.Outcome = ""
@@ -112,12 +115,18 @@ type HookInput struct {
 	HookEventName string         `json:"hook_event_name"`
 }
 
-// ParseHookInput reads one hook JSON payload. Missing tool_name or an
-// undecodable body is an error — the adapter renders it as the §9
-// malformed-hook-input row (exit 2, fail-closed).
+// ParseHookInput reads one hook JSON payload. Numbers decode as
+// json.Number (not float64) so tool_input values stay token-exact through
+// the evaluate request, the receipt arguments, and the chain hash — the
+// canonical writer's json.Number discipline end to end; a float64 would
+// be unusable there. Missing tool_name or an undecodable body is an error
+// — the adapter renders it as the §9 malformed-hook-input row (exit 2,
+// fail-closed).
 func ParseHookInput(body []byte) (*HookInput, error) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
 	var in HookInput
-	if err := json.Unmarshal(body, &in); err != nil {
+	if err := dec.Decode(&in); err != nil {
 		return nil, fmt.Errorf("hook input is not valid JSON: %w", err)
 	}
 	if strings.TrimSpace(in.ToolName) == "" {

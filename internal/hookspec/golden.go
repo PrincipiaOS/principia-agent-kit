@@ -43,7 +43,7 @@ func ContractCases() []ContractCase {
 			// Pre-D1 server: outcome absent. Additive-field tolerance means
 			// this still parses; coverage counts it decided (conservative).
 			Name:        "allow_without_outcome",
-			Body:        []byte(`{"verdict":"allow","policy_version":"refund-policy-v3","policy_digest":"sha256:abc"}`),
+			Body:        []byte(`{"verdict":"allow","policy_version":"refund-policy-v3","policy_digest":"sha256:…"}`),
 			WantVerdict: VerdictAllow,
 			WantOutcome: "",
 		},

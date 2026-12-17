@@ -34,18 +34,23 @@ const maxHookInput = 1 << 20
 func RunCheck(stdin io.Reader, stdout, stderr io.Writer) (exit int) {
 	started := time.Now()
 
+	// cfg is hoisted so the panic recovery can write the §9 receipt for
+	// panics that happen after config load (nil = pre-load, where no chain
+	// id exists and the config error itself surfaced).
+	var cfg *config.Config
+
 	defer func() {
 		// §9 row five: a bug or panic blocks fail-closed — it must never
 		// become an allow by crashing through the render step.
 		if r := recover(); r != nil {
 			d := evaluate.Translate(evaluate.Input{Panic: fmt.Errorf("%v", r)})
 			emitDecision(d, stdout, stderr)
-			writeFailureReceipt(nil, d, started)
+			writeFailureReceipt(cfg, d, started)
 			exit = d.ExitCode
 		}
 	}()
 
-	cfg, err := config.Load()
+	loaded, err := config.Load()
 	if err != nil {
 		// Config gates the enforcement posture; a half-read config must
 		// fail loud and closed rather than guess.
@@ -55,6 +60,7 @@ func RunCheck(stdin io.Reader, stdout, stderr io.Writer) (exit int) {
 		// drop is visible by the config error itself.
 		return d.ExitCode
 	}
+	cfg = loaded
 
 	body, err := io.ReadAll(io.LimitReader(stdin, maxHookInput))
 	hook, perr := hookspec.ParseHookInput(body)
@@ -71,21 +77,20 @@ func RunCheck(stdin io.Reader, stdout, stderr io.Writer) (exit int) {
 	ext, xerr := extract.Extract(extract.Input{Tool: hook.ToolName, Input: hook.ToolInput, Cwd: hook.Cwd})
 	if xerr != nil {
 		d := evaluate.Translate(evaluate.Input{ExtractionFailed: xerr})
-		emitDecision(d, stdout, stderr)
 		writeExtractionReceipt(cfg, hook, ext, d, started)
-		return d.ExitCode
+		return emitDecision(d, stdout, stderr)
 	}
 
 	token := config.EvaluatorToken()
 	if token == "" {
 		// §6.3 step 3: shadow mode — allowed, labeled, zero network.
 		d := evaluate.Translate(evaluate.Input{Shadow: true})
-		emitDecision(d, stdout, stderr)
 		writeShadowReceipt(cfg, hook, ext, started)
-		return d.ExitCode
+		return emitDecision(d, stdout, stderr)
 	}
 
-	// §6.3 step 5: authenticated — evaluate, map, receipt, emit.
+	// §6.3 step 5: authenticated — evaluate, map, receipt, emit (the
+	// receipt lands before the emit, per §6.3's order of operations).
 	req := buildEvaluateRequest(cfg, hook, ext)
 	client := evaluate.NewClient(cfg.EvaluatorBaseURL, token, evaluate.Budgets{
 		Connect: time.Duration(cfg.ConnectTimeoutMS) * time.Millisecond,
@@ -94,9 +99,8 @@ func RunCheck(stdin io.Reader, stdout, stderr io.Writer) (exit int) {
 	resp, callErr := client.Evaluate(context.Background(), req)
 
 	d := evaluate.Translate(evaluate.Input{Response: resp, CallErr: callErr})
-	emitDecision(d, stdout, stderr)
 	writeDecisionReceipt(cfg, hook, ext, resp, d, started)
-	return d.ExitCode
+	return emitDecision(d, stdout, stderr)
 }
 
 func buildEvaluateRequest(cfg *config.Config, hook *hookspec.HookInput, ext *extract.Extraction) *hookspec.EvaluateRequest {
@@ -129,15 +133,25 @@ func buildEvaluateRequest(cfg *config.Config, hook *hookspec.HookInput, ext *ext
 
 // emitDecision renders the §9 "Wrapper emits" column: exit 0 gets the
 // decision JSON on stdout; exit 2 gets the calm stderr explanation only.
-func emitDecision(d evaluate.Decision, stdout, stderr io.Writer) {
+// A failed or short stdout write on an exit-0 row falls back to exit 2 —
+// the hooks runtime treats "no output, exit 0" as proceed, and this is the
+// one place a verdict could render as an allow. (The receipt, written
+// before the emit, carries the policy verdict; the render failure blocks
+// the call.)
+func emitDecision(d evaluate.Decision, stdout, stderr io.Writer) int {
 	if d.ExitCode == 0 {
-		stdout.Write(hookspec.RenderHookOutput(d.Permission, d.Reason))
-		stdout.Write([]byte("\n"))
-		return
+		out := hookspec.RenderHookOutput(d.Permission, d.Reason)
+		out = append(out, '\n')
+		if _, err := stdout.Write(out); err != nil {
+			fmt.Fprintf(stderr, "principia: call blocked (%s): decision render failed: %v", receipts.CodeInternal, err)
+			return 2
+		}
+		return 0
 	}
 	if d.Stderr != "" {
 		fmt.Fprintln(stderr, d.Stderr)
 	}
+	return d.ExitCode
 }
 
 // receiptDraft carries the fields every receipt path shares.
@@ -182,9 +196,9 @@ func appendReceipt(cfg *config.Config, rec *receipts.Record) {
 		return
 	}
 	defer buf.Close()
-	if err := buf.Append(rec); err != nil {
-		countOrphanDrop(cfg)
-	}
+	// Append already counts and persists its own failure (R13); counting
+	// here too would double-book the drop in `status`.
+	_ = buf.Append(rec)
 }
 
 func countOrphanDrop(cfg *config.Config) {
@@ -210,6 +224,7 @@ func writeExtractionReceipt(cfg *config.Config, hook *hookspec.HookInput, ext *e
 		countOrphanDrop(cfg)
 		return
 	}
+	rec.Tool = hook.ToolName // the tool is known even though extraction failed
 	rec.Verdict = "deny"
 	rec.Code = receipts.CodeExtractionFailed
 	rec.Rule = "extraction_failed"
@@ -255,6 +270,11 @@ func writeDecisionReceipt(cfg *config.Config, hook *hookspec.HookInput, ext *ext
 		rec.PolicyVersion = resp.PolicyVersion
 		rec.PolicyDigest = resp.PolicyDigest
 		rec.Outcome = resp.Outcome
+	} else if d.Stderr != "" {
+		// CallErr paths (quota, unreachable, garbage): the receipt must
+		// keep enough to distinguish a timeout from a 500 later — the
+		// rendered block line carries exactly that.
+		rec.Reason = d.Stderr
 	}
 	appendReceipt(cfg, rec)
 }

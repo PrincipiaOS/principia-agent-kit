@@ -31,15 +31,28 @@ const recordHashDomain = "exgress.receipt.v1\n"
 const GenesisHash = "0000000000000000000000000000000000000000000000000000000000000000"
 
 // CanonicalBytes renders a JSON object as the domain-prefixed canonical
-// bytes the hasher consumes (sorted keys, json.Number token preservation).
-// Used for the CLI's composite request digest over the extracted
-// representation (§5.1).
+// bytes the receipt hasher consumes (sorted keys, json.Number token
+// preservation).
 func CanonicalBytes(obj map[string]any) ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteString(recordHashDomain)
+	if err := writeCanonicalValue(&buf, obj); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// CanonicalValueBytes renders a JSON object as canonical bytes WITHOUT the
+// receipt hash domain — for digests of non-receipt data. Injecting
+// `exgress.receipt.v1` into a request digest's preimage would be exactly
+// the cross-type confusion the domain string exists to prevent; the CLI's
+// composite request digest (internal/extract) uses this form.
+func CanonicalValueBytes(obj map[string]any) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := writeCanonicalValue(&buf, obj); err != nil {
 		return nil, err
 	}
-	return append([]byte(recordHashDomain), buf.Bytes()...), nil
+	return buf.Bytes(), nil
 }
 
 // hashRecordJSON computes the canonical SHA-256 hex digest of a receipt JSON
