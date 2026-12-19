@@ -94,6 +94,8 @@ The `/principia:packs` advice is a placeholder for the not-yet-built command —
 | `…context deadline exceeded` after ~5 s | evaluator unreachable or cold-starting | retry once; check the evaluator's health endpoint |
 | Claude Code shows a hook failure before any `principia:` line | binary path wrong or not executable | use the absolute path from step 3 in the hook command |
 
+**Other agent hosts:** this guide covers Claude Code only. OpenClaw is wired through its own adapter plugin — see [openclaw-support.md](./openclaw-support.md) (install steps, honest-coverage table, observe-mode adoption, and its own triage table).
+
 ### 6. Kill-the-binary check (fail-closed, live)
 
 Mid-session (using YOUR path from step 3):
