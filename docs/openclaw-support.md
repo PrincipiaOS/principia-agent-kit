@@ -1,6 +1,6 @@
 # OpenClaw support — install + operations (phase B)
 
-*Status: shipped 2026-12-18 on `feat/openclaw-adapter`. Build spec: [openclaw-phase-b.md](./openclaw-phase-b.md). The Claude Code door is [local-agent-testing.md](./local-agent-testing.md); this doc is its OpenClaw counterpart.*
+*Status: shipped 2026-12-18 on `feat/openclaw-adapter`. Build spec: [openclaw-phase-b.md](./openclaw-phase-b.md). First time setting up? Follow [openclaw-onboarding.md](./openclaw-onboarding.md) — the step-by-step user journey (this doc is the operations reference beneath it). The Claude Code door is [local-agent-testing.md](./local-agent-testing.md).*
 
 `principia-gate` is an [OpenClaw](https://openclaw.ai) plugin that governs the gateway's tool calls with the same pipeline the Claude Code hook uses: every `before_tool_call` event is turned into the canonical hook stdin, fed to `principia check --agent openclaw`, and mapped back — allow (no decision), deny (block with the policy reason verbatim), exit 2 or any anomaly (block, fail-closed). The receipt lands in the same local ledger with `identity.agent: "openclaw"`, so one `principia status` covers both hosts and multi-host ledgers are distinguishable with no schema work.
 
