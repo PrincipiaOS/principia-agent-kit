@@ -28,10 +28,10 @@ OpenClaw's hook is matcher-free — it gates **every** tool, so the extraction t
 
    ```sh
    echo '{"session_id":"s","tool_name":"exec","tool_input":{},"hook_event_name":"PreToolUse"}' \
-     | PRINCIPIA_EVALUATOR_TOKEN=evt_… ~/.local/bin/principia check
+     | PRINCIPIA_EVALUATOR_TOKEN=evt_… ~/.local/bin/principia check --agent openclaw
    ```
 
-   No token at all is also a valid posture: shadow mode (allow + guidance, receipts local, zero network).
+   A bogus token surfaces as exit 2 with `principia: call blocked (evaluator_unavailable): evaluator returned HTTP 401` — the token check working. Without the token at all the same pipe prints the shadow allow (and `--agent openclaw` matters: without it, `exec` hits the Claude Code table's fail-closed extraction deny before the token is ever consulted).
 
 3. **Install the plugin** (the CLI is not on PATH — use the full path; all three flags verified in phase A):
 
@@ -77,13 +77,13 @@ Cron-triggered runs carry `ctx.trigger: "cron"` and a dedicated session key embe
 
 ## Observe mode (the adoption path)
 
-`observeMode: true` inverts nothing about enforcement plumbing — `principia check` always runs and always writes its receipt — it only relaxes the **return**: a deny or anomaly is recorded, then returns no decision, and the call proceeds. Every call writes one JSONL line:
+`observeMode: true` inverts nothing about enforcement plumbing — `principia check` always runs and always writes its receipt — it only relaxes the **return** for the §5.1 policy-verdict rows: a deny, or a gate anomaly (spawn failure, deadline kill, unparseable envelope, non-{0,2} exit), is recorded, then returns no decision, and the call proceeds. Every call writes one JSONL line:
 
 ```json
 {"ts":"2026-12-18T08:02:24.180Z","tool":"exec","decision":"deny","code":"policy_violation","session":"520a834e-…"}
 ```
 
-`code` is the receipt code where the gate can know it: parsed from check's stderr line on exit-2 blocks, derived from the deny-reason prefixes (`policy_violation` / `extraction_failed`) and the allow-reason prefixes (`ok` / `shadow` / `not_configured`) elsewhere, `evaluator_unavailable` on anomalies, `cancelled` on aborts. These prefixes are stable renders of `internal/evaluate` + `internal/shadow` (pinned by Go tests); if the Go renders change, `allowCode`/`denyCode` in `gate.ts` change with them. Destination: `observeLogPath` (append) when set, otherwise the gateway logger — never both absent and silent. Two blocks survive observe mode on purpose: a cancelled call (must not proceed un-evaluated) and a misconfigured gate (a broken installation, not a decision to observe).
+`code` is the receipt code where the gate can know it: parsed from check's stderr line on exit-2 blocks, derived from the deny-reason prefixes (`policy_violation` / `extraction_failed`) and the allow-reason prefixes (`ok` / `shadow` / `not_configured`) elsewhere, `evaluator_unavailable` on anomalies, `cancelled` on aborts. These prefixes are stable renders of `internal/evaluate` + `internal/shadow` (pinned by Go tests); if the Go renders change, `allowCode`/`denyCode` in `gate.ts` change with them. Destination: `observeLogPath` (append) when set, otherwise the gateway logger — never both absent and silent. Three kinds of block survive observe mode on purpose, because they are not policy verdicts to trial: a cancelled call (must not proceed un-evaluated), a misconfigured gate (a broken installation), and every exit-2 fail-closed row — quota, unreachable evaluator, malformed input, internal fault — enforcement posture, not adoption feedback.
 
 Read the lines until the deny rate looks sane, then flip `observeMode` off — enforcement begins on the next call.
 

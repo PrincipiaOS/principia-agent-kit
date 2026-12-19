@@ -288,18 +288,19 @@ describe("observe mode", () => {
     }
   });
 
-  test("exit-2 block is relaxed; the receipt code is parsed from the stderr line", async () => {
+  test("exit-2 blocks survive observe mode (fail-closed rows are not §5.1 anomalies); the line still records the code", async () => {
     stubEnv("fail");
     const dir = mkdtempSync(join(tmpdir(), "principia-gate-test-"));
     const logPath = join(dir, "observe.jsonl");
     try {
-      const result = await runGate(
+      const result = (await runGate(
         baseCfg({ observeMode: true, observeLogPath: logPath }),
         ev("exec", {}),
         ctx(),
         consoleLike(),
-      );
-      expect(result).toBeUndefined();
+      )) as GateResult;
+      expect(result.block).toBe(true);
+      expect(result.blockReason).toBe("principia: call blocked (quota_exceeded): monthly cap reached");
       const line = JSON.parse(readFileSync(logPath, "utf8").split("\n").filter(Boolean)[0]);
       expect(line.decision).toBe("block");
       expect(line.code).toBe("quota_exceeded");
@@ -411,12 +412,16 @@ describe("§5.2 misconfiguration guards", () => {
   });
 
   test("misconfigured blocks are never relaxed by observe mode", async () => {
-    const api = fakeApi({});
+    const api = fakeApi({ observeMode: true });
     registerGate(api);
-    // observeMode would have defaulted false; force it via resolveConfig
-    // semantics — the guard outcome is identical either way.
     const result = (await api.state.handler?.(ev("exec", {}), ctx())) as GateResult;
     expect(result.block).toBe(true);
+    expect(result.blockReason).toBe("principia: misconfigured: binaryPath is required");
+    // The guard routes through the observe branch: the line is recorded
+    // (no log path → the logger carries it) AND the block still returns.
+    const infoLines = api.state.logs.filter((l) => l.level === "info");
+    expect(infoLines).toHaveLength(1);
+    expect(JSON.parse(infoLines[0].message)).toMatchObject({ decision: "block", code: "misconfigured" });
   });
 
   test("a valid config registers exactly one before_tool_call handler and no error", () => {

@@ -63,10 +63,14 @@ type checkOptions struct {
 func RunCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) (exit int) {
 	started := time.Now()
 
-	// cfg is hoisted so the panic recovery can write the §9 receipt for
-	// panics that happen after config load (nil = pre-load, where no chain
-	// id exists and the config error itself surfaced).
+	// cfg and opts are hoisted so the panic recovery can write the §9
+	// receipt for panics that happen after config load (nil = pre-load,
+	// where no chain id exists and the config error itself surfaced). opts
+	// is sanitized before use there: parseCheckArgs mutates it in place, so
+	// a defect panicking mid-parse must not write an unvalidated value into
+	// the tamper-evident ledger.
 	var cfg *config.Config
+	var opts checkOptions
 
 	defer func() {
 		// §9 row five: a bug or panic blocks fail-closed — it must never
@@ -74,7 +78,7 @@ func RunCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) (exit in
 		if r := recover(); r != nil {
 			d := evaluate.Translate(evaluate.Input{Panic: fmt.Errorf("%v", r)})
 			emitDecision(d, stdout, stderr)
-			writeFailureReceipt(cfg, d, started, checkOptions{})
+			writeFailureReceipt(cfg, d, started, sanitizeOpts(opts))
 			exit = d.ExitCode
 		}
 	}()
@@ -95,7 +99,8 @@ func RunCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) (exit in
 	// and its receipt chain — exists) and BEFORE the stdin read (so a bad
 	// value reaches the §9 translation and lands as exit 2 + receipt
 	// malformed_input, not as a silent block).
-	opts, usageErr := parseCheckArgs(args, stderr)
+	parsed, usageErr := parseCheckArgs(args, stderr)
+	opts = parsed
 	if usageErr != nil {
 		// Usage-error class: unknown flag / missing flag value / stray
 		// positional. Exit 2 with usage, NO receipt — the second
@@ -277,6 +282,21 @@ func agentOrDefault(opts checkOptions) string {
 		return IdentityAgent
 	}
 	return opts.agent
+}
+
+// sanitizeOpts defensively drops any flag value that did not pass
+// validation, so the panic-recovery path can never write a raw --agent /
+// --trigger value into the tamper-evident ledger even if a defect panicked
+// mid-parse. Valid values pass through — the panic receipt must still
+// attribute to the calling host.
+func sanitizeOpts(opts checkOptions) checkOptions {
+	if !agentShape.MatchString(opts.agent) {
+		opts.agent = ""
+	}
+	if !knownTriggers[opts.trigger] {
+		opts.trigger = ""
+	}
+	return opts
 }
 
 // emitDecision renders the §9 "Wrapper emits" column: exit 0 gets the

@@ -972,3 +972,21 @@ func TestConfigFailureBlocksClosed(t *testing.T) {
 		t.Fatalf("exit-2 form: stdout %q stderr %q", stdout, stderr)
 	}
 }
+
+// The panic-recovery receipt must attribute to the calling host without
+// ever carrying an unvalidated flag value into the ledger: sanitizeOpts
+// drops non-conforming values, keeps validated ones.
+func TestSanitizeOptsDropsUnvalidatedValues(t *testing.T) {
+	s := sanitizeOpts(checkOptions{agent: "OpenClaw", trigger: "weekly"})
+	if s.agent != "" || s.trigger != "" {
+		t.Fatalf("unvalidated values must be dropped: %+v", s)
+	}
+	keep := sanitizeOpts(checkOptions{agent: "openclaw", trigger: "cron"})
+	if keep.agent != "openclaw" || keep.trigger != "cron" {
+		t.Fatalf("validated values must pass through for attribution: %+v", keep)
+	}
+	empty := sanitizeOpts(checkOptions{})
+	if empty.agent != "" || empty.trigger != "" {
+		t.Fatalf("zero opts stay zero: %+v", empty)
+	}
+}

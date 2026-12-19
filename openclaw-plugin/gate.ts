@@ -120,6 +120,16 @@ interface Outcome {
   // internal/shadow), or the anomaly name.
   code: string;
   reason?: string;
+  // Whether observe mode may relax this outcome to undefined (the call
+  // proceeds). Decided at the SOURCE ROW, never inferred from the code
+  // string: §5.1 relaxes exactly the deny row and the anomaly row (spawn
+  // failure / timeout-after-kill / unparseable stdout / non-{0,2} exits).
+  // Exit-2 fail-closed rows (quota, unreachable evaluator, malformed
+  // input, internal fault), cancelled, and misconfigured are NOT in the
+  // anomaly set — observe mode records them and still blocks, because
+  // they are enforcement/broken-installation states, not policy verdicts
+  // to trial.
+  relaxable: boolean;
 }
 
 export function runGate(
@@ -137,6 +147,7 @@ export function runGate(
         decision: "block",
         code: "misconfigured",
         reason: `principia: misconfigured: ${cfg.missingKeys[0]} is required`,
+        relaxable: false,
       }),
     );
   }
@@ -148,6 +159,7 @@ export function runGate(
         decision: "block",
         code: "cancelled",
         reason: CANCELLED_BLOCK,
+        relaxable: false,
       }),
     );
   }
@@ -174,11 +186,7 @@ function runCheck(cfg: GateConfig, event: GateEvent, ctx: GateContext): Promise<
     let timedOut = false;
     let child: ReturnType<typeof spawn>;
 
-    const anomaly = (): Outcome => ({
-      decision: "block",
-      code: "evaluator_unavailable",
-      reason: EVALUATOR_UNAVAILABLE_BLOCK,
-    });
+    const anomaly = anomalyOutcome;
 
     const finish = (outcome: Outcome): void => {
       if (settled) return;
@@ -218,7 +226,7 @@ function runCheck(cfg: GateConfig, event: GateEvent, ctx: GateContext): Promise<
       // cancelled — same unconditional rule as the entry check.
       timedOut = false;
       killTree();
-      finish({ decision: "block", code: "cancelled", reason: CANCELLED_BLOCK });
+      finish({ decision: "block", code: "cancelled", reason: CANCELLED_BLOCK, relaxable: false });
     };
     ctx.abortSignal?.addEventListener("abort", onAbort, { once: true });
 
@@ -254,12 +262,15 @@ function runCheck(cfg: GateConfig, event: GateEvent, ctx: GateContext): Promise<
       if (code === 0) return finish(mapEnvelope(stdout));
       if (code === 2) {
         // check's stderr is the calm one-liner — "principia: call blocked
-        // (<code>): <detail>" — pass it through verbatim (trimmed).
+        // (<code>): <detail>" — pass it through verbatim (trimmed). The
+        // exit-2 row is fail-closed enforcement, NOT part of §5.1's
+        // anomaly set: observe mode records it and still blocks.
         const line = stderr.trim();
         return finish({
           decision: "block",
           code: parseBlockCode(line),
           reason: line || "principia: call blocked",
+          relaxable: false,
         });
       }
       finish(anomaly()); // exit 1, signals, anything else
@@ -296,35 +307,32 @@ function mapEnvelope(stdout: string): Outcome {
   try {
     parsed = JSON.parse(stdout);
   } catch {
-    return {
-      decision: "block",
-      code: "evaluator_unavailable",
-      reason: EVALUATOR_UNAVAILABLE_BLOCK,
-    };
+    return anomalyOutcome();
   }
   const inner = parsed?.hookSpecificOutput;
   const decision = inner?.permissionDecision;
   const reason = inner?.permissionDecisionReason ?? "";
   if (decision === "allow") {
-    return { decision: "allow", code: allowCode(reason) };
+    return { decision: "allow", code: allowCode(reason), relaxable: false };
   }
   if (decision === "deny") {
     if (!reason.trim()) {
       // A deny without a reason is a malformed envelope: the anomaly
       // wording (still a block) beats an empty blockReason in the
       // transcript.
-      return {
-        decision: "block",
-        code: "evaluator_unavailable",
-        reason: EVALUATOR_UNAVAILABLE_BLOCK,
-      };
+      return anomalyOutcome();
     }
-    return { decision: "deny", code: denyCode(reason), reason };
+    return { decision: "deny", code: denyCode(reason), reason, relaxable: true };
   }
+  return anomalyOutcome();
+}
+
+function anomalyOutcome(): Outcome {
   return {
     decision: "block",
     code: "evaluator_unavailable",
     reason: EVALUATOR_UNAVAILABLE_BLOCK,
+    relaxable: true,
   };
 }
 
@@ -359,7 +367,9 @@ function parseBlockCode(line: string): string {
 // settle records the observe line FIRST (§5.1: every branch records, then
 // decides), then maps the outcome to the returned decision: allow →
 // undefined; deny/anomaly → block, relaxed to undefined in observe mode —
-// cancelled and misconfigured blocks are never relaxed.
+// exit-2 fail-closed rows, cancelled, and misconfigured are never relaxed
+// (each Outcome carries its relaxable flag from the source row; see the
+// Outcome comment for why the flag is not inferred from the code string).
 function settle(
   cfg: GateConfig,
   event: GateEvent,
@@ -369,17 +379,7 @@ function settle(
 ): GateResult | undefined {
   if (cfg.observeMode) {
     recordObserve(cfg, event, ctx, outcome, logger);
-    // Denies and anomalies relax to undefined (the call proceeds, the
-    // line is the record); cancelled and misconfigured blocks never do —
-    // a cancelled call must not proceed un-evaluated (§5.1 step 4 is
-    // unconditional) and a misconfigured gate is a broken installation,
-    // not an enforcement decision to observe.
-    const relaxable =
-      outcome.decision === "deny" ||
-      (outcome.decision === "block" &&
-        outcome.code !== "cancelled" &&
-        outcome.code !== "misconfigured");
-    if (relaxable) return undefined;
+    if (outcome.relaxable) return undefined;
   }
   if (outcome.decision === "allow") return undefined;
   return { block: true, blockReason: outcome.reason ?? "" };
