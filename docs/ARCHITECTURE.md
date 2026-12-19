@@ -103,7 +103,7 @@ flowchart TD
 | shadow mode, or keyed with nothing pinned | exit 0, allow JSON with guidance reason | call proceeds, calmly labeled |
 | unreachable, timeout, non-200, unusable body, quota, malformed input, internal fault | exit 2, stderr naming the code | call blocked — fail-closed |
 
-A config file too broken to load is the one receipt-less exit-2 path: without the chain id no receipt can exist, and the config error is rendered as the block explanation.
+A config file too broken to load is the first receipt-less exit-2 path: without the chain id no receipt can exist, and the config error is rendered as the block explanation. The second is `check`'s usage-error class (unknown flag, missing flag value, stray positional, check-level `--help`): exit 2 with usage, no receipt — these never occur from a wired host adapter, and any exit 2 blocks fail-closed regardless.
 
 Extraction is fail-closed **before** the evaluator is contacted: a call whose arguments cannot be classified is denied locally with `extraction_failed`. A keyed call whose org has no pinned policy is a guidance **allow** with receipt code `not_configured` — nothing is enforced before a pin exists, and the honest alternative is per-call deny-noise.
 
@@ -117,14 +117,14 @@ Extraction is fail-closed **before** the evaluator is contacted: a call whose ar
 {
   "identity": { "vendor": "principia-cli", "organization": "…", "agent": "claude-code",
                 "session": "<host session id>", "claims": { "business_unit_id": "personal" } },
-  "request":  { "method": "WRITE|EDIT|FETCH|EXEC|MCP", "host": "file | <url host>",
+  "request":  { "method": "WRITE|EDIT|FETCH|EXEC|MCP|TOOL", "host": "file | <url host>",
                 "path": "<absolute path | url path>", "query": "",
                 "digest": "<composite>", "tool": "<host tool name>" },
   "arguments": { "…extracted per tool…" }
 }
 ```
 
-Per-tool extraction: **Write/Edit** extract exactly `{"path": <absolute>}`, resolved against the hook's `cwd` (a relative path with no `cwd` fails extraction rather than guessing a root); **WebFetch** extracts `{"url", "host"}` with any URL userinfo stripped before it leaves the machine — including from error text; **Bash** is unclassified (`{}`): receipted, evaluated, and visible in coverage rather than pretended; **`mcp__*`** passes `tool_input` through verbatim under its full tool name. Any other tool fails extraction. The composite `digest` is SHA-256 over the NUL-byte-separated concatenation of `method`, `host`, `path`, `query`, and `canonicalJSON(arguments)` — the arguments are the body-analogue; no raw bodies exist anywhere in the pipeline.
+Per-tool extraction: **Write/Edit** extract exactly `{"path": <absolute>}`, resolved against the hook's `cwd` (a relative path with no `cwd` fails extraction rather than guessing a root); **WebFetch** extracts `{"url", "host"}` with any URL userinfo stripped before it leaves the machine — including from error text; **Bash** is unclassified (`{}`): receipted, evaluated, and visible in coverage rather than pretended; **`mcp__*`** passes `tool_input` through verbatim under its full tool name. Any other tool fails extraction — except on the **OpenClaw host** (`check --agent openclaw`), whose matcher-free hook gates every tool: there `exec` mirrors the Bash row, `web_fetch` shares the WebFetch row, and any other tool extracts as unclassified (`TOOL`, `{}`) so it is receipted and evaluated instead of denied for lack of a row (docs/openclaw-support.md). The composite `digest` is SHA-256 over the NUL-byte-separated concatenation of `method`, `host`, `path`, `query`, and `canonicalJSON(arguments)` — the arguments are the body-analogue; no raw bodies exist anywhere in the pipeline.
 
 **Inbound — the evaluate response.** Read under a 1 MiB cap. `verdict` (`allow`/`deny`; anything else is a fail-closed `evaluator_unavailable`), with `rule`, `reason`, and `corrective_action` on denies, `policy_version` and `policy_digest` stamped on every verdict, and the additive `outcome` field (`pass` / `not-applicable`) on allows — the coverage substrate that distinguishes "a policy decided this" from "no rule looked at it". Unknown fields are tolerated; an unknown outcome value on an allow is kept verbatim rather than rejected, so additive server evolution cannot become a deny storm. Every failure class is typed in the client — transport, quota (429 with its structured message), HTTP status, parse — and mapped to its row of the exit-code contract.
 

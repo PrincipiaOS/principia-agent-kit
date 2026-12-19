@@ -52,6 +52,14 @@ const (
 	// var keeps check testable against a live evaluator before pairing
 	// exists. Never logged, never rendered (§10: fingerprints only).
 	EnvEvaluatorToken = "PRINCIPIA_EVALUATOR_TOKEN"
+
+	// EnvAgent is the --agent flag's env fallback: the calling host's
+	// identity on the evaluate request and receipt (e.g. claude-code,
+	// openclaw). EnvTrigger is --trigger's fallback: the run trigger
+	// (user/cron/heartbeat/memory) carried as an identity claim. Both are
+	// read only when the flag is absent.
+	EnvAgent   = "PRINCIPIA_AGENT"
+	EnvTrigger = "PRINCIPIA_TRIGGER"
 )
 
 // Config is the on-disk state. Field order matters: Save writes it in this
