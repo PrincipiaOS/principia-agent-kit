@@ -1,0 +1,10 @@
+{
+  "name": "principia-gate",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Principia gate for OpenClaw: evaluates every tool call against the pinned policy via the local principia CLI before it runs; fail-closed.",
+  "license": "MIT",
+  "openclaw": {
+    "extensions": ["./index.ts"]
+  }
+}
