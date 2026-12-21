@@ -35,7 +35,7 @@ curl -X POST https://principia-api-production.up.railway.app/api/v1/evaluator-to
   -H "Authorization: Bearer cpk_…"        # the admin token from 2a
 ```
 
-The response carries `"token": "evt_…"` (shown once — save it now) and an `"organization": "org-…"` field — note that value; it's the only place your org id is surfaced today. Keep both credentials out of any file that could be committed.
+The response carries `"token": "evt_…"` (shown once — save it now) and an `"organization": "org-…"` field — note that value; it's the only place your org id is surfaced today. Keep both credentials out of any file that could be committed. The token is 93 characters (`evt_<24hex>_<64hex>`) — copy it whole: the 28-character id-only head looks deceptively complete but 401s at the evaluator.
 
 ### 3. Build the CLI
 
