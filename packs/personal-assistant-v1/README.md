@@ -68,7 +68,12 @@ curl -s -X POST "$CP/api/v1/policy-sets" -H "Authorization: Bearer $CPK" \
   -F rulebook=@rulebook.md | jq '{version, status, checks_passed}'
 # → require checks_passed: true
 
-# 2. Approve — this also pins (newest pin row = current).
+# 2. Approve — this also pins (newest pin row = current). Two ways:
+#    a. In the portal (the human credential — no curl, no key handling):
+#       open https://app.principiaos.com/settings/policy-sets?version=1
+#       and press "Approve & pin". If an AGENT ran steps 0–1, this link is
+#       the handoff: the agent submits, the human approves.
+#    b. Or with the admin key from a terminal:
 curl -s -X POST "$CP/api/v1/policy-sets/1:approve" \
   -H "Authorization: Bearer $CPK" -H 'Content-Type: application/json' \
   -d '{"notes": "first personal-assistant pack"}' | jq '{status, pinned, compiled_policy_digest}'
