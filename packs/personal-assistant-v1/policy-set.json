@@ -1,0 +1,15 @@
+{
+  "policySetId": "ps-personal-assistant-v1",
+  "organization": "REPLACE_WITH_YOUR_ORG_ID",
+  "conflictRule": "strictest-wins",
+  "enforced": [
+    {
+      "lever": "lev-email-guard",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Starter personal-assistant guard: exact-match deny on one blocked email recipient. Observe everything else.",
+      "ruleIds": ["R-01"]
+    }
+  ],
+  "contextual": []
+}
