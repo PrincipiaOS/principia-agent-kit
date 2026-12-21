@@ -59,18 +59,21 @@ jq --arg org "$ORG" '.organization = $org' policy-set.json > /tmp/ps.json
 # 1. Submit → the response carries the three policy-check results. No call
 #    log needed for a personal pack: mapping-lint is reported as skipped
 #    (its residual risk is stated in the check itself), and approval rests
-#    on compile + traceability. Once your agent has made real calls, you
-#    can attach a call log (your receipts ledger works: see the API
-#    reference) to get the evidence-based lint.
-curl -s -X POST "$CP/api/v1/policy-sets" -H "Authorization: Bearer $CPK" \
+#    on compile + traceability. Requires the backend change that made
+#    call_log_id optional (principia-backend PR #18) — until it is merged
+#    and deployed, add `-F call_log_id=<id>` with an ingested log. Once
+#    your agent has made real calls, you can attach a call log (your
+#    receipts ledger works: see the API reference) to get the lint.
+SUBMIT=$(curl -s -X POST "$CP/api/v1/policy-sets" -H "Authorization: Bearer $CPK" \
   -F label="personal-assistant-v1" \
   -F domain_model=@domain-model.json -F policy=@/tmp/ps.json \
-  -F rulebook=@rulebook.md | jq '{version, status, checks_passed}'
-# → require checks_passed: true
+  -F rulebook=@rulebook.md)
+echo "$SUBMIT" | jq '{version, status, checks_passed}'
+VERSION=$(echo "$SUBMIT" | jq -r '.version')   # → require checks_passed: true
 
 # 2. Approve — this also pins (newest pin row = current). Two ways:
 #    a. In the portal (the human credential — no curl, no key handling):
-#       open https://app.principiaos.com/settings/policy-sets?version=1
+#       open https://app.principiaos.com/settings/policy-sets?version=$VERSION
 #       and press "Approve & pin". If an AGENT ran steps 0–1, this link is
 #       the handoff: the agent submits, the human approves.
 #    b. Or with the admin key from a terminal:
