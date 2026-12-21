@@ -73,7 +73,7 @@ VERSION=$(echo "$SUBMIT" | jq -r '.version')   # → require checks_passed: true
 
 # 2. Approve — this also pins (newest pin row = current). Two ways:
 #    a. In the portal (the human credential — no curl, no key handling):
-#       open https://app.principiaos.com/settings/policy-sets?version=$VERSION
+#       open https://app.principiaos.com/policy-sets?version=$VERSION
 #       and press "Approve & pin". If an AGENT ran steps 0–1, this link is
 #       the handoff: the agent submits, the human approves.
 #    b. Or with the admin key from a terminal:
