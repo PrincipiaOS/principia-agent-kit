@@ -1,5 +1,9 @@
 # Personal Assistant Pack v1
 
+**Agents authoring or editing this pack: read [`../AUTHORING.md`](../AUTHORING.md)
+first** — the authoring contract, the tool-discovery checks, and the
+four-outcome diagnostic that turns one probe call into a diagnosis.
+
 The starter personal-assistant guard pack: **one enforced rule — never send
 email to `blocked@example.com`** — everything else observed. This is the
 pack the OpenClaw gate enforces once it is pinned to your organization.
@@ -43,7 +47,7 @@ not-applicable → proceeds.
    array of recipients, this v1 pack cannot guard it (a list compared
    against the blocked address is never equal — it would pass). Restructure
    the call or wait for a list-aware transform.
-3. **The deny is case-sensitive and exact.** `MVishalReddy@gmail.com` is a
+3. **The deny is case-sensitive and exact.** `Blocked@Example.com` (a case-variant of the placeholder) is a
    different string and would pass. Fine for a starter pack; tighten later.
 
 ## Runbook
