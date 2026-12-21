@@ -53,11 +53,17 @@ Variables: `CP` = control plane URL (`https://principia-api-production.up.railwa
 response's `organization` field).
 
 ```bash
-# 0. One-time: submit requires a call log. Your own receipt ledger works —
-#    receipts are digest-only, so the mapping-lint check passes trivially.
+# 0. One-time: submit requires a call log — and you already have one. The
+#    setup flow writes receipts on its own: every sanity check and your
+#    first observe-mode session each append to the local ledger. Ingest it:
 curl -s -X POST "$CP/api/v1/call-logs" -H "Authorization: Bearer $CPK" \
   -F file=@~/.local/share/principia/receipts.jsonl -F source=exgress_receipts
 # → note the returned call log id ("id")
+#    Ledger file missing? Run the guide's sanity pipe once — it writes the
+#    first receipt — then ingest. (Prefer not to touch a terminal at all?
+#    paste this step to your OpenClaw agent; it runs on the same machine
+#    and can read the same file. A future `principia packs submit` does
+#    this automatically.)
 
 # 1. Patch your org into the policy set (submission checks it).
 jq --arg org "$ORG" '.organization = $org' policy-set.json > /tmp/ps.json
