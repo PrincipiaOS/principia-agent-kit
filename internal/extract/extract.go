@@ -29,19 +29,36 @@ const (
 	MethodFetch = "FETCH"
 	MethodExec  = "EXEC"
 	MethodMCP   = "MCP"
+	// MethodTool marks an unclassified non-Claude-Code tool (OpenClaw's
+	// exec-cron family and everything unrowed below it): receipted,
+	// evaluated (not-applicable → allow), visible in coverage — the
+	// additive OpenClaw constant (docs/openclaw-phase-b.md §4.3).
+	MethodTool = "TOOL"
 )
 
 // HostFile is the request.host sentinel for file tools (§5.1: the packs'
 // path-guard bounds absolute file roots, not network hosts).
 const HostFile = "file"
 
-// Input is one tool call as the adapter saw it: the Claude Code tool name,
-// its tool_input object, and the hook's cwd (used to resolve relative
-// paths — ledger R14).
+// defaultHostIdentity is the host assumed when Input.Host is empty — the
+// Claude Code adapter predates the field and its behavior must not move.
+const defaultHostIdentity = "claude-code"
+
+// HostOpenClaw selects the OpenClaw extraction table (set from `check
+// --agent openclaw`).
+const HostOpenClaw = "openclaw"
+
+// Input is one tool call as the adapter saw it: the host's tool name, its
+// tool_input object, and the hook's cwd (used to resolve relative paths —
+// ledger R14). Host is the calling host's identity ("claude-code" when
+// empty); it selects the extraction table, because OpenClaw's hook gates
+// every tool with no matcher — an unrowed OpenClaw tool must not fail
+// closed, or 100% of its calls would deny.
 type Input struct {
 	Tool  string
 	Input map[string]any
 	Cwd   string
+	Host  string
 }
 
 // Extraction is the classified request: the evaluate request's `request`
@@ -90,12 +107,22 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("extraction failed for %s: %s", e.Tool, e.Detail)
 }
 
-// Extract applies the delta-5 table.
+// Extract applies the delta-5 table (Claude Code rows) plus the OpenClaw
+// rows (docs/openclaw-phase-b.md §4.3). The two tables differ in their
+// default branch: Claude Code's hook matcher and this table move together,
+// so an unrowed tool there is fail-closed; OpenClaw's matcher-free hook
+// gates every tool, so an unrowed OpenClaw tool extracts as unclassified
+// (`TOOL`) and is evaluated, never denied for lack of a row.
 func Extract(in Input) (*Extraction, error) {
 	tool := strings.TrimSpace(in.Tool)
 	if tool == "" {
 		return nil, &Error{Tool: in.Tool, Detail: "no tool name"}
 	}
+	host := in.Host
+	if host == "" {
+		host = defaultHostIdentity
+	}
+	openclaw := host == HostOpenClaw
 	switch {
 	case tool == "Write":
 		return fileTool(in, MethodWrite)
@@ -103,16 +130,31 @@ func Extract(in Input) (*Extraction, error) {
 		return fileTool(in, MethodEdit)
 	case tool == "WebFetch":
 		return webFetch(in)
+	case openclaw && tool == "web_fetch":
+		// Same shape as the WebFetch row: the captured params carry
+		// {"url": …} only, and the shared URL parsing produces the host.
+		return webFetch(in)
 	case tool == "Bash":
 		// Unclassified in v0.1 (delta 5): free-form commands are not
 		// parsed — the stated packs' coverage boundary, not a bug. Still
 		// receipted, still evaluated (not-applicable → allow), visible in
 		// coverage.
 		return &Extraction{Tool: tool, Method: MethodExec, Arguments: map[string]any{}}, nil
+	case openclaw && tool == "exec":
+		// Same shape as the Bash row: the command is digested, never
+		// shipped.
+		return &Extraction{Tool: tool, Method: MethodExec, Arguments: map[string]any{}}, nil
 	case strings.HasPrefix(tool, "mcp__"):
 		// Full tool name passes through; tool_input verbatim (delta 5).
 		// Per-server extraction arrives with `mcp serve` (M2).
 		return &Extraction{Tool: tool, Method: MethodMCP, Arguments: copyArgs(in.Input)}, nil
+	case openclaw:
+		// OpenClaw default: unclassified-but-evaluated for every tool
+		// without a captured payload shape — assistant-tool params can
+		// carry message bodies, and empty-args extraction digests, never
+		// ships. The tool name is preserved for coverage and the Phase-C
+		// pack rows (built from captured payloads, not invented ones).
+		return &Extraction{Tool: tool, Method: MethodTool, Arguments: map[string]any{}}, nil
 	default:
 		// No table row: fail closed rather than ship an unknown tool's
 		// input or pretend the call is covered. Calm structured deny with

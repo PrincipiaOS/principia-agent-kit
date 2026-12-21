@@ -57,9 +57,13 @@ func (h *harness) hookStdin(tool string, input map[string]any) *bytes.Buffer {
 }
 
 func (h *harness) run(stdin *bytes.Buffer) (exit int, stdout, stderr string) {
+	return h.runArgs(nil, stdin)
+}
+
+func (h *harness) runArgs(args []string, stdin *bytes.Buffer) (exit int, stdout, stderr string) {
 	h.t.Helper()
 	var out, errB bytes.Buffer
-	exit = RunCheck(stdin, &out, &errB)
+	exit = RunCheck(args, stdin, &out, &errB)
 	return exit, out.String(), errB.String()
 }
 
@@ -705,6 +709,194 @@ func TestWireRequestFill(t *testing.T) {
 	}
 }
 
+// Phase-B OpenClaw plumbing: --agent/--thread flags and env fallbacks land
+// on the evaluate wire AND the receipt (identity.agent + claims.trigger).
+func TestAgentAndTriggerOnWireAndReceipt(t *testing.T) {
+	var gotReq map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		json.Unmarshal(body, &gotReq)
+		w.Write([]byte(`{"verdict":"allow","outcome":"not-applicable","policy_version":"p","policy_digest":"d"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	h := newHarness(t)
+	h.t.Setenv(config.EnvEvaluatorToken, "evt_test")
+	h.cfg.EvaluatorBaseURL = srv.URL
+	if err := h.cfg.Save(); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	exit, _, stderr := h.runArgs(
+		[]string{"--agent", "openclaw", "--trigger", "cron"},
+		h.hookStdin("exec", map[string]any{"command": "echo hi"}),
+	)
+	if exit != 0 {
+		t.Fatalf("openclaw run failed: stderr %q", stderr)
+	}
+	identity, _ := gotReq["identity"].(map[string]any)
+	if identity == nil {
+		t.Fatalf("no identity on the wire: %v", gotReq)
+	}
+	if identity["agent"] != "openclaw" {
+		t.Fatalf("--agent must reach identity.agent: %v", identity)
+	}
+	claims, _ := identity["claims"].(map[string]any)
+	if claims["trigger"] != "cron" || claims["business_unit_id"] != "personal" {
+		t.Fatalf("trigger claim must ride with business_unit_id: %v", claims)
+	}
+	if req, _ := gotReq["request"].(map[string]any); req["tool"] != "exec" || req["method"] != "EXEC" {
+		t.Fatalf("OpenClaw exec row on the wire: %v", gotReq["request"])
+	}
+	// The command is digested, never shipped — the unclassified extraction
+	// carries no arguments (same boundary as Bash).
+	if args, _ := gotReq["arguments"].(map[string]any); len(args) != 0 {
+		t.Fatalf("OpenClaw exec must extract nothing on the wire: %v", args)
+	}
+
+	rec := h.lastReceipt()
+	if rec == nil {
+		t.Fatalf("no receipt")
+	}
+	if rec.Identity.Agent != "openclaw" {
+		t.Fatalf("receipt identity.agent: %q", rec.Identity.Agent)
+	}
+	if rec.Identity.Claims["trigger"] != "cron" {
+		t.Fatalf("receipt trigger claim: %v", rec.Identity.Claims)
+	}
+
+	// Env fallbacks when the flags are absent: PRINCIPIA_AGENT /
+	// PRINCIPIA_TRIGGER funnel identically.
+	gotReq = nil
+	h.t.Setenv(config.EnvAgent, "openclaw")
+	h.t.Setenv(config.EnvTrigger, "heartbeat")
+	if exit, _, _ := h.run(h.hookStdin("exec", map[string]any{"command": "echo hi"})); exit != 0 {
+		t.Fatalf("env-identity run failed")
+	}
+	identity, _ = gotReq["identity"].(map[string]any)
+	if identity["agent"] != "openclaw" {
+		t.Fatalf("PRINCIPIA_AGENT must reach identity.agent: %v", identity)
+	}
+	if claims, _ := identity["claims"].(map[string]any); claims["trigger"] != "heartbeat" {
+		t.Fatalf("PRINCIPIA_TRIGGER must reach claims: %v", claims)
+	}
+
+	// Defaults stay claude-code with neither flag nor env.
+	t.Setenv(config.EnvAgent, "")
+	t.Setenv(config.EnvTrigger, "")
+	gotReq = nil
+	if exit, _, _ := h.run(h.hookStdin("Write", map[string]any{"file_path": "main.go"})); exit != 0 {
+		t.Fatalf("default run failed")
+	}
+	identity, _ = gotReq["identity"].(map[string]any)
+	if identity["agent"] != IdentityAgent {
+		t.Fatalf("default identity.agent must stay claude-code: %v", identity)
+	}
+	if claims, _ := identity["claims"].(map[string]any); claims["trigger"] != nil {
+		t.Fatalf("no trigger claim when none supplied: %v", claims)
+	}
+	rec = h.lastReceipt()
+	if rec.Identity.Agent != IdentityAgent || rec.Identity.Claims != nil {
+		t.Fatalf("default receipt identity: %+v", rec.Identity)
+	}
+}
+
+// A bad --agent value is fail-closed THROUGH the §9 translation: exit 2 +
+// receipt malformed_input (not a receipt-less usage error).
+func TestAgentFlagInvalidBlocks(t *testing.T) {
+	h := newHarness(t)
+	exit, stdout, stderr := h.runArgs([]string{"--agent", "OpenClaw"}, h.hookStdin("Write", map[string]any{"file_path": "main.go"}))
+	if exit != 2 {
+		t.Fatalf("invalid --agent must block, got exit %d stdout %q", exit, stdout)
+	}
+	if stdout != "" {
+		t.Fatalf("exit-2 rows emit no decision JSON: %q", stdout)
+	}
+	if !strings.Contains(stderr, "malformed hook input: invalid --agent value") || !strings.Contains(stderr, "want lowercase slug") {
+		t.Fatalf("stderr must name the flag calmly: %q", stderr)
+	}
+	rec := h.lastReceipt()
+	if rec == nil || rec.Code != receipts.CodeMalformedHookInput || rec.Verdict != "deny" {
+		t.Fatalf("receipt must carry malformed_input: %+v", rec)
+	}
+	// The invalid value must never enter the receipt's identity.
+	if rec.Identity.Agent != IdentityAgent {
+		t.Fatalf("receipt must keep the default agent for an invalid value: %+v", rec.Identity)
+	}
+
+	// An invalid env value funnels identically.
+	h = newHarness(t)
+	h.t.Setenv(config.EnvAgent, "not a slug!")
+	exit, _, stderr = h.run(h.hookStdin("Write", map[string]any{"file_path": "main.go"}))
+	if exit != 2 || !strings.Contains(stderr, "invalid --agent value") {
+		t.Fatalf("invalid env agent must funnel identically (exit %d stderr %q)", exit, stderr)
+	}
+}
+
+// Unknown flags (and check-level --help, missing flag values, stray
+// positionals) are the usage-error class: exit 2, usage on stderr, NO
+// receipt — the second documented receipt-less carve-out.
+func TestUnknownFlagUsageErrorNoReceipt(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"unknown_flag", []string{"--bogus"}},
+		{"check_help", []string{"--help"}},
+		{"missing_value", []string{"--agent"}},
+		{"stray_positional", []string{"extra"}},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			exit, stdout, stderr := h.runArgs(tc.args, h.hookStdin("Write", map[string]any{"file_path": "main.go"}))
+			if exit != 2 {
+				t.Fatalf("%s: must exit 2, got %d (stdout %q)", tc.name, exit, stdout)
+			}
+			if stdout != "" {
+				t.Fatalf("%s: no decision JSON on the usage path: %q", tc.name, stdout)
+			}
+			if !strings.Contains(stderr, "usage: principia check") {
+				t.Fatalf("%s: usage must be printed: %q", tc.name, stderr)
+			}
+			if rec := h.lastReceipt(); rec != nil {
+				t.Fatalf("%s: usage errors write no receipt, got %+v", tc.name, rec)
+			}
+		})
+	}
+}
+
+// The trigger claim is tolerate-and-strip: an unknown value degrades to
+// claim-omission, never to a block.
+func TestTriggerUnknownValueStripped(t *testing.T) {
+	var gotReq map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		json.Unmarshal(body, &gotReq)
+		w.Write([]byte(`{"verdict":"allow","outcome":"pass","policy_version":"p","policy_digest":"d"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	h := newHarness(t)
+	h.t.Setenv(config.EnvEvaluatorToken, "evt_test")
+	h.cfg.EvaluatorBaseURL = srv.URL
+	if err := h.cfg.Save(); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	exit, _, _ := h.runArgs([]string{"--trigger", "weekly"}, h.hookStdin("Write", map[string]any{"file_path": "main.go"}))
+	if exit != 0 {
+		t.Fatalf("unknown trigger must not block")
+	}
+	identity, _ := gotReq["identity"].(map[string]any)
+	if claims, _ := identity["claims"].(map[string]any); claims["trigger"] != nil {
+		t.Fatalf("unknown trigger must be stripped from the wire claims: %v", claims)
+	}
+	if rec := h.lastReceipt(); rec.Identity.Claims != nil {
+		t.Fatalf("unknown trigger must be stripped from the receipt: %+v", rec.Identity)
+	}
+}
+
 // URL userinfo is stripped before anything leaves the machine (§14 note
 // 11): https://token@host/… must never enter the evaluate request or the
 // receipt.
@@ -778,5 +970,23 @@ func TestConfigFailureBlocksClosed(t *testing.T) {
 	}
 	if stdout != "" || !strings.Contains(stderr, "blocked") {
 		t.Fatalf("exit-2 form: stdout %q stderr %q", stdout, stderr)
+	}
+}
+
+// The panic-recovery receipt must attribute to the calling host without
+// ever carrying an unvalidated flag value into the ledger: sanitizeOpts
+// drops non-conforming values, keeps validated ones.
+func TestSanitizeOptsDropsUnvalidatedValues(t *testing.T) {
+	s := sanitizeOpts(checkOptions{agent: "OpenClaw", trigger: "weekly"})
+	if s.agent != "" || s.trigger != "" {
+		t.Fatalf("unvalidated values must be dropped: %+v", s)
+	}
+	keep := sanitizeOpts(checkOptions{agent: "openclaw", trigger: "cron"})
+	if keep.agent != "openclaw" || keep.trigger != "cron" {
+		t.Fatalf("validated values must pass through for attribution: %+v", keep)
+	}
+	empty := sanitizeOpts(checkOptions{})
+	if empty.agent != "" || empty.trigger != "" {
+		t.Fatalf("zero opts stay zero: %+v", empty)
 	}
 }

@@ -34,7 +34,13 @@ func route(args []string, stdin, stdout, stderr *os.File) int {
 	}
 	switch args[0] {
 	case "check":
-		return cli.RunCheck(stdin, stdout, stderr)
+		// Post-check args (--agent/--trigger) are forwarded; parsing and
+		// validation live inside RunCheck so a bad value reaches the §9
+		// translation and lands as exit 2 WITH a receipt (route has no
+		// pipeline to write one). Unknown flags are the usage-error class
+		// handled by RunCheck itself, same as the unknown-command default
+		// below: exit 2, no receipt.
+		return cli.RunCheck(args[1:], stdin, stdout, stderr)
 	case "status":
 		return cli.RunStatus(stdout)
 	case "--version", "-v", "version":
@@ -55,6 +61,11 @@ func usage(w *os.File) {
 
 usage:
   principia check     PreToolUse hook: hook JSON on stdin → verdict; exit codes per cli-design.md §9
+      [--agent <slug>]     host identity on the evaluate request + receipt
+                           (default claude-code; env PRINCIPIA_AGENT)
+      [--trigger <value>]  run-trigger claim: user|cron|heartbeat|memory;
+                           unknown values are dropped, never blocked
+                           (env PRINCIPIA_TRIGGER)
   principia status    pairing, pinned policy, quota (429s observed), buffer, coverage
   principia version
 

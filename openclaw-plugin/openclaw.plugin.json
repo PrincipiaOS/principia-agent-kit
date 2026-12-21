@@ -1,0 +1,41 @@
+{
+  "id": "principia-gate",
+  "name": "Principia Gate",
+  "description": "Policy enforcement + receipts for OpenClaw tool calls via the local principia CLI. Fail-closed: every anomaly blocks.",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["binaryPath", "workspaceDir"],
+    "properties": {
+      "binaryPath": {
+        "type": "string",
+        "minLength": 1,
+        "description": "absolute path to the principia binary"
+      },
+      "workspaceDir": {
+        "type": "string",
+        "minLength": 1,
+        "description": "absolute path to the gateway workspace dir (the canonical stdin's cwd)"
+      },
+      "timeoutMs": {
+        "type": "integer",
+        "minimum": 1000,
+        "maximum": 10000,
+        "default": 6000,
+        "description": "deadline for one principia check subprocess; the host's hooks.timeouts.before_tool_call must be >= this"
+      },
+      "observeMode": {
+        "type": "boolean",
+        "default": false,
+        "description": "record decisions without blocking (adoption mode); receipts still flow"
+      },
+      "observeLogPath": {
+        "type": "string",
+        "description": "JSONL observe log; when absent, api.logger carries the lines"
+      }
+    }
+  }
+}
