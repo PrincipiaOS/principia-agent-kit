@@ -53,43 +53,35 @@ Variables: `CP` = control plane URL (`https://principia-api-production.up.railwa
 response's `organization` field).
 
 ```bash
-# 0. One-time: submit requires a call log — and you already have one. The
-#    setup flow writes receipts on its own: every sanity check and your
-#    first observe-mode session each append to the local ledger. Ingest it:
-curl -s -X POST "$CP/api/v1/call-logs" -H "Authorization: Bearer $CPK" \
-  -F file=@~/.local/share/principia/receipts.jsonl -F source=exgress_receipts
-# → note the returned call log id ("id")
-#    Ledger file missing? Run the guide's sanity pipe once — it writes the
-#    first receipt — then ingest. (Prefer not to touch a terminal at all?
-#    paste this step to your OpenClaw agent; it runs on the same machine
-#    and can read the same file. A future `principia packs submit` does
-#    this automatically.)
-
-# 1. Patch your org into the policy set (submission checks it).
+# 0. Patch your org into the policy set (submission checks it).
 jq --arg org "$ORG" '.organization = $org' policy-set.json > /tmp/ps.json
 
-# 2. Submit → the response carries the three policy-check results.
-CLG=<call log id from step 0>
+# 1. Submit → the response carries the three policy-check results. No call
+#    log needed for a personal pack: mapping-lint is reported as skipped
+#    (its residual risk is stated in the check itself), and approval rests
+#    on compile + traceability. Once your agent has made real calls, you
+#    can attach a call log (your receipts ledger works: see the API
+#    reference) to get the evidence-based lint.
 curl -s -X POST "$CP/api/v1/policy-sets" -H "Authorization: Bearer $CPK" \
-  -F label="personal-assistant-v1" -F call_log_id=$CLG \
+  -F label="personal-assistant-v1" \
   -F domain_model=@domain-model.json -F policy=@/tmp/ps.json \
   -F rulebook=@rulebook.md | jq '{version, status, checks_passed}'
 # → require checks_passed: true
 
-# 3. Approve — this also pins (newest pin row = current).
+# 2. Approve — this also pins (newest pin row = current).
 curl -s -X POST "$CP/api/v1/policy-sets/1:approve" \
   -H "Authorization: Bearer $CPK" -H 'Content-Type: application/json' \
   -d '{"notes": "first personal-assistant pack"}' | jq '{status, pinned, compiled_policy_digest}'
 # → note compiled_policy_digest
 
-# 4. Propagation (pick one):
+# 3. Propagation (pick one):
 #    a. Wait — the evaluator's policy cache TTL is 60s (15s for the no-pin
 #       negative cache), so the first send_email call within a minute of
 #       approving may still answer not_configured; retry.
 #    b. Force it now (management token = EVAL_MANAGEMENT_TOKEN Railway var):
 curl -s -X POST https://eval.principiaos.com/v1/compiled-policies:reload \
   -H "Authorization: Bearer $EVAL_MGMT" -H 'Content-Type: application/json' \
-  -d '{"organization": "'"$ORG"'", "compiled_policy_digest": "<digest from step 3>"}'
+  -d '{"organization": "'"$ORG"'", "compiled_policy_digest": "<digest from step 2>"}'
 ```
 
 ## Test turns in OpenClaw (after propagation)
