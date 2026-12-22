@@ -43,7 +43,7 @@ checksum:
 
 homebrew_casks:
   - repository:
-      owner: mgowtam
+      owner: PrincipiaOS
       name: tap
       token: "{{ .Env.TAP_GITHUB_TOKEN }}"
     name: principia
@@ -82,14 +82,14 @@ changelog:
 
 release:
   github:
-    owner: mgowtam
+    owner: PrincipiaOS
     name: principia-agent-kit
   footer: |
     ## Install
 
     **Homebrew:**
     ```sh
-    brew install mgowtam/tap/principia
+    brew install PrincipiaOS/tap/principia
     ```
 
     **Verify checksums:**

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mgowtam/principia-agent-kit/internal/config"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/config"
 )
 
 // hermeticEnv points the config paths at the test dir so cfg.Save() (the

@@ -18,10 +18,8 @@ receipts layer *outside* the agent.
 ## Install
 
 ```sh
-brew install mgowtam/tap/principia
+brew install PrincipiaOS/tap/principia
 ```
-
-(Tap moves to `principiaos/tap` when that GitHub org exists.)
 
 ## Status
 
@@ -34,8 +32,7 @@ consent core). `login`/`packs` wait on backend §4.3/§4.4; `sync`'s command
 surface waits on §4.5/§4.6 (the consent + watermark core is built and
 tested).
 
-**Repo is private during development** — it flips public at launch. Build
-order and design: [docs/cli-design.md](docs/cli-design.md) — reviewed
+Build order and design: [docs/cli-design.md](docs/cli-design.md) — reviewed
 2026-12-17 (eng review, scope accepted as-is; 3 approved decisions recorded
 in its ledger).
 

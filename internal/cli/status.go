@@ -5,9 +5,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/mgowtam/principia-agent-kit/internal/config"
-	"github.com/mgowtam/principia-agent-kit/internal/hookspec"
-	"github.com/mgowtam/principia-agent-kit/internal/receipts"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/config"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/hookspec"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/receipts"
 )
 
 // coverageTailN is the §6.5 coverage window: the newest buffered calls.

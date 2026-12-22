@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/mgowtam/principia-agent-kit/internal/cli"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/cli"
 )
 
 // Injected at release build time by GoReleaser (-X flags; exgress pattern).

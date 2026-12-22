@@ -30,7 +30,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mgowtam/principia-agent-kit/internal/config"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/config"
 )
 
 // Options configures a Buffer. Config, when set, is the persistence side of

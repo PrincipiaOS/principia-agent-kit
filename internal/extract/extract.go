@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/mgowtam/principia-agent-kit/internal/receipts"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/receipts"
 )
 
 // request.method constants per delta-5 row (ledger R4): the evaluate schema
@@ -144,6 +144,11 @@ func Extract(in Input) (*Extraction, error) {
 		// Same shape as the Bash row: the command is digested, never
 		// shipped.
 		return &Extraction{Tool: tool, Method: MethodExec, Arguments: map[string]any{}}, nil
+	case openclaw && isGmailRecipientTool(tool):
+		// Captured Composio Gmail send/reply shape: ship only the primary
+		// recipient string. Body, subject, attachments, cc/bcc lists stay
+		// off the wire (those lists are a known v1 pack hole).
+		return gmailRecipient(in)
 	case strings.HasPrefix(tool, "mcp__"):
 		// Full tool name passes through; tool_input verbatim (delta 5).
 		// Per-server extraction arrives with `mcp serve` (M2).
@@ -247,6 +252,42 @@ func copyArgs(in map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+func isGmailRecipientTool(tool string) bool {
+	lower := strings.ToLower(tool)
+	for _, name := range []string{
+		"gmail_send_email",
+		"gmail_reply_to_thread",
+	} {
+		if lower == name || strings.HasSuffix(lower, "__"+name) {
+			return true
+		}
+	}
+	return false
+}
+
+// gmailRecipient extracts the primary To address only. `recipient_email`
+// is the live Composio field; `to` is documented as an alias. Missing
+// recipient is not an extraction failure — Gmail allows cc/bcc-only sends;
+// the pack then sees an unbound field (indeterminate / fail-closed if the
+// tool is rowed).
+func gmailRecipient(in Input) (*Extraction, error) {
+	args := map[string]any{}
+	raw, ok := in.Input["recipient_email"]
+	if !ok {
+		raw, ok = in.Input["to"]
+	}
+	if ok {
+		s, isStr := raw.(string)
+		if !isStr {
+			return nil, &Error{Tool: in.Tool, Detail: "recipient_email is not a string"}
+		}
+		if strings.TrimSpace(s) != "" {
+			args["recipient_email"] = s
+		}
+	}
+	return &Extraction{Tool: in.Tool, Method: MethodTool, Arguments: args}, nil
 }
 
 // redactUserinfo scrubs credential-bearing URL text from parse-error

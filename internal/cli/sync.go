@@ -6,8 +6,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/mgowtam/principia-agent-kit/internal/config"
-	"github.com/mgowtam/principia-agent-kit/internal/receipts"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/config"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/receipts"
 )
 
 // Sync flow core (docs/cli-design.md §6.4, delta 8): consent gates the

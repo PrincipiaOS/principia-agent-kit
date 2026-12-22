@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mgowtam/principia-agent-kit/internal/config"
-	"github.com/mgowtam/principia-agent-kit/internal/hookspec"
-	"github.com/mgowtam/principia-agent-kit/internal/receipts"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/config"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/hookspec"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/receipts"
 )
 
 // G7 (mapping half) — every golden contract body maps through the ONE §9

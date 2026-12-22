@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mgowtam/principia-agent-kit/internal/config"
-	"github.com/mgowtam/principia-agent-kit/internal/evaluate"
-	"github.com/mgowtam/principia-agent-kit/internal/extract"
-	"github.com/mgowtam/principia-agent-kit/internal/hookspec"
-	"github.com/mgowtam/principia-agent-kit/internal/receipts"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/config"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/evaluate"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/extract"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/hookspec"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/receipts"
 )
 
 // Identity constants for the evaluate request (delta 9).

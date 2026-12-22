@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mgowtam/principia-agent-kit/internal/config"
-	"github.com/mgowtam/principia-agent-kit/internal/hookspec"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/config"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/hookspec"
 )
 
 // maxResponseBody caps evaluate responses. Verdicts are small; a runaway

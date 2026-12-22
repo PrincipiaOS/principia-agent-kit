@@ -14,7 +14,7 @@
 
 - Go 1.27.4 (`go version`) and a running OpenClaw Gateway with its CLI at `~/.openclaw/bin/openclaw`
 - A browser, for the portal
-- The repo is **private during development**: if `git clone` fails at step 3, request access to `mgowtam/principia-agent-kit` first
+- The repo is public; a prebuilt binary is available via `brew install PrincipiaOS/tap/principia`
 - Your OpenClaw workspace (default `~/.openclaw/workspace`)
 
 ### 1. Create your account (this creates your org)
@@ -40,7 +40,7 @@ The response carries `"token": "evt_…"` (shown once — save it now) and an `"
 ### 3. Build the CLI
 
 ```sh
-git clone https://github.com/mgowtam/principia-agent-kit && cd principia-agent-kit   # private: see step 0
+git clone https://github.com/PrincipiaOS/principia-agent-kit && cd principia-agent-kit
 mkdir -p ~/.local/bin
 go build -o ~/.local/bin/principia ./cmd/principia
 ~/.local/bin/principia version                                        # sanity

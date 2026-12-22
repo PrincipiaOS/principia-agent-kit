@@ -153,6 +153,19 @@ func TestOpenClawRows(t *testing.T) {
 			want:     Extraction{Tool: "dispatch_action", Method: MethodTool},
 			wantNone: true,
 		},
+		{
+			name: "gmail_send_recipient_only",
+			in: Input{
+				Tool: "composio-gmail__gmail_send_email",
+				Input: map[string]any{
+					"recipient_email": "mvishalreddy@gmail.com",
+					"subject":         "hi",
+					"body":            "secret body",
+				},
+				Host: HostOpenClaw,
+			},
+			want: Extraction{Tool: "composio-gmail__gmail_send_email", Method: MethodTool},
+		},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -167,6 +180,14 @@ func TestOpenClawRows(t *testing.T) {
 			if tc.in.Tool == "web_fetch" {
 				if ext.Arguments["host"] != tc.want.Host {
 					t.Fatalf("web_fetch must extract {url, host} like WebFetch: %+v", ext.Arguments)
+				}
+			}
+			if tc.name == "gmail_send_recipient_only" {
+				if ext.Arguments["recipient_email"] != "mvishalreddy@gmail.com" {
+					t.Fatalf("gmail send must extract recipient_email: %+v", ext.Arguments)
+				}
+				if _, ok := ext.Arguments["body"]; ok {
+					t.Fatalf("gmail send must not ship body: %+v", ext.Arguments)
 				}
 			}
 		})

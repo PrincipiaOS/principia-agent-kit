@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/mgowtam/principia-agent-kit/internal/hookspec"
-	"github.com/mgowtam/principia-agent-kit/internal/receipts"
-	"github.com/mgowtam/principia-agent-kit/internal/shadow"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/hookspec"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/receipts"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/shadow"
 )
 
 // This file is the ONE implementation of the fail-closed translation layer

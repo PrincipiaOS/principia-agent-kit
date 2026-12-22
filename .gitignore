@@ -2,3 +2,6 @@ dist/
 bin/
 bench/out/
 .DS_Store
+
+# Personal (never publish): real-recipient blocklist pack
+packs/block-email-mvishalreddy-v1/
