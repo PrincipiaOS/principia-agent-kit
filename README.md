@@ -18,7 +18,7 @@ receipts layer *outside* the agent.
 ## Install
 
 ```sh
-brew install PrincipiaOS/tap/principia
+brew install principiaos/tap/principia
 ```
 
 ## Status

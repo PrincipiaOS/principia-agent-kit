@@ -92,7 +92,7 @@ release:
 
     **Homebrew:**
     ```sh
-    brew install PrincipiaOS/tap/principia
+    brew install principiaos/tap/principia
     ```
 
     **Verify checksums:**
