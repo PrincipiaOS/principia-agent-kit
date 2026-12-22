@@ -6,7 +6,7 @@
 # contents:write on the homebrew-tap repo; GITHUB_TOKEN is scoped to this repo
 # only). NOTE: the repo is named homebrew-tap because brew tap <owner>/<name>
 # always clones github.com/<owner>/homebrew-<name> — a repo literally named
-# "tap" is invisible to brew even though the short syntax says PrincipiaOS/tap.
+# "tap" is invisible to brew even though the short syntax says principiaos/tap.
 # `brews` is deprecated (goreleaser v2.16+, caught by ci.yml's `check` step) —
 # homebrew_casks installs the pre-compiled binary directly; ours is unsigned,
 # so the cask strips the macOS quarantine bit post-install.

@@ -14,7 +14,7 @@
 
 - Go 1.27.4 (`go version`) and a running OpenClaw Gateway with its CLI at `~/.openclaw/bin/openclaw`
 - A browser, for the portal
-- The repo is public; a prebuilt binary is available via `brew install PrincipiaOS/tap/principia`
+- The repo is public; a prebuilt binary is available via `brew install principiaos/tap/principia`
 - Your OpenClaw workspace (default `~/.openclaw/workspace`)
 
 ### 1. Create your account (this creates your org)

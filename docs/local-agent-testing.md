@@ -12,7 +12,7 @@
 
 - Go 1.27.4 (`go version`) and Claude Code CLI
 - A browser, for the portal
-- The repo is public; a prebuilt binary is available via `brew install PrincipiaOS/tap/principia`
+- The repo is public; a prebuilt binary is available via `brew install principiaos/tap/principia`
 - Budget ~15 minutes if you stop at step 6; ~30 with the pinning step coordinated
 
 ### 1. Create your account (this creates your org)
