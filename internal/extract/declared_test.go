@@ -117,8 +117,8 @@ func TestResolvesArgumentPath(t *testing.T) {
 func TestMergeArgumentsDeepMerges(t *testing.T) {
 	dst := map[string]any{"a": map[string]any{"keep": "x"}, "scalar": "old"}
 	MergeArguments(dst, map[string]any{
-		"a":     map[string]any{"add": "y"},
-		"b":     map[string]any{"leaf": json.Number("2")},
+		"a":      map[string]any{"add": "y"},
+		"b":      map[string]any{"leaf": json.Number("2")},
 		"scalar": "new",
 	})
 	a := dst["a"].(map[string]any)
