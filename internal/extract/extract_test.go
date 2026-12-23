@@ -158,7 +158,7 @@ func TestOpenClawRows(t *testing.T) {
 			in: Input{
 				Tool: "composio-gmail__gmail_send_email",
 				Input: map[string]any{
-					"recipient_email": "mvishalreddy@gmail.com",
+					"recipient_email": "blocked.recipient@example.com",
 					"subject":         "hi",
 					"body":            "secret body",
 				},
@@ -183,7 +183,7 @@ func TestOpenClawRows(t *testing.T) {
 				}
 			}
 			if tc.name == "gmail_send_recipient_only" {
-				if ext.Arguments["recipient_email"] != "mvishalreddy@gmail.com" {
+				if ext.Arguments["recipient_email"] != "blocked.recipient@example.com" {
 					t.Fatalf("gmail send must extract recipient_email: %+v", ext.Arguments)
 				}
 				if _, ok := ext.Arguments["body"]; ok {
