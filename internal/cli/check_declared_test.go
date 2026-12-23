@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,32 @@ import (
 // more; the learned paths persist under the pin's digest and business unit
 // so the next call is a single send. One receipt per invocation, one
 // call_ref across the sends, one deadline across both.
+
+// sendLog records the call_ref of every evaluate request the test server
+// received, safe for the concurrent handler goroutines httptest spawns
+// (a two-send test means two handler goroutines).
+type sendLog struct {
+	mu   sync.Mutex
+	refs []string
+}
+
+func (l *sendLog) add(ref string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.refs = append(l.refs, ref)
+}
+
+func (l *sendLog) count() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.refs)
+}
+
+func (l *sendLog) snapshot() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.refs...)
+}
 
 // decode an evaluate request body inside a test server handler.
 func decodeRequest(t *testing.T, r *http.Request) hookspec.EvaluateRequest {
@@ -38,13 +65,11 @@ func decodeRequest(t *testing.T, r *http.Request) hookspec.EvaluateRequest {
 
 func TestDeclaredRetryShipsLearnedPathsThenCaches(t *testing.T) {
 	h := newHarness(t)
-	posts := 0
-	var refs []string
+	var log sendLog
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		posts++
 		req := decodeRequest(t, r)
-		refs = append(refs, req.CallRef)
-		if posts == 1 {
+		log.add(req.CallRef)
+		if log.count() == 1 {
 			if len(req.Arguments) != 0 {
 				t.Errorf("cold cache: first send must ship no declared arguments, got %v", req.Arguments)
 			}
@@ -70,10 +95,11 @@ func TestDeclaredRetryShipsLearnedPathsThenCaches(t *testing.T) {
 	if dec.HookSpecificOutput.PermissionDecision != hookspec.PermissionDeny {
 		t.Fatalf("final decision %q, want deny", dec.HookSpecificOutput.PermissionDecision)
 	}
-	if posts != 2 {
-		t.Fatalf("posts %d, want the needs-input retry pair", posts)
+	refs := log.snapshot()
+	if len(refs) != 2 {
+		t.Fatalf("sends %d, want the needs-input retry pair", len(refs))
 	}
-	if len(refs) != 2 || refs[0] == "" || refs[0] != refs[1] {
+	if refs[0] == "" || refs[0] != refs[1] {
 		t.Fatalf("call_ref must be minted once and shared by both sends: %v", refs)
 	}
 
@@ -102,10 +128,11 @@ func TestDeclaredRetryShipsLearnedPathsThenCaches(t *testing.T) {
 // — never the retry's widened argument set.
 func TestDeclaredRetryTransportFailureFallsBackToSendOne(t *testing.T) {
 	h := newHarness(t)
-	posts := 0
+	var log sendLog
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		posts++
-		if posts == 1 {
+		decodeRequest(t, r)
+		log.add("")
+		if log.count() == 1 {
 			w.Write([]byte(`{"verdict":"deny","rule":"unresolved-input","reason":"unresolved-input: the call could not be resolved against the policy","needs_input":["arguments.recipient"],"policy_version":"email-guard-v1","policy_digest":"sha256:declared"}`))
 			return
 		}
@@ -125,8 +152,8 @@ func TestDeclaredRetryTransportFailureFallsBackToSendOne(t *testing.T) {
 	if dec.HookSpecificOutput.PermissionDecision != hookspec.PermissionDeny {
 		t.Fatalf("decision %q, want the send-#1 deny", dec.HookSpecificOutput.PermissionDecision)
 	}
-	if posts != 2 {
-		t.Fatalf("posts %d, want the failed retry attempt", posts)
+	if log.count() != 2 {
+		t.Fatalf("sends %d, want the failed retry attempt", log.count())
 	}
 	rec := h.lastReceipt()
 	if rec == nil || rec.Rule != "unresolved-input" || rec.PolicyDigest != "sha256:declared" {
@@ -167,7 +194,7 @@ func TestDeclaredPreShipSingleSend(t *testing.T) {
 		t.Fatalf("exit %d", exit)
 	}
 	if posts != 1 {
-		t.Fatalf("posts %d, want a single pre-shipped send", posts)
+		t.Fatalf("sends %d, want a single pre-shipped send", posts)
 	}
 }
 
@@ -193,7 +220,7 @@ func TestDeclaredRetrySkippedWhenInputLacksPath(t *testing.T) {
 		t.Fatalf("exit %d", exit)
 	}
 	if posts != 1 {
-		t.Fatalf("posts %d, want no retry when the input lacks the path", posts)
+		t.Fatalf("sends %d, want no retry when the input lacks the path", posts)
 	}
 	rec := h.lastReceipt()
 	if rec == nil || rec.Rule != "unresolved-input" {
@@ -234,7 +261,7 @@ func TestDeclaredOverCapListShipsNothing(t *testing.T) {
 		t.Fatalf("exit %d", exit)
 	}
 	if posts != 1 {
-		t.Fatalf("posts %d, want no retry against an over-cap list", posts)
+		t.Fatalf("sends %d, want no retry against an over-cap list", posts)
 	}
 	if idx := declared.Load(h.dir); len(idx.Tools) != 0 {
 		t.Errorf("an over-cap list must not be cached, got %+v", idx)
@@ -275,7 +302,7 @@ func TestDeclaredCacheResetsOnRepin(t *testing.T) {
 		t.Fatalf("decision %q, want allow", dec.HookSpecificOutput.PermissionDecision)
 	}
 	if posts != 1 {
-		t.Fatalf("posts %d, want a single send", posts)
+		t.Fatalf("sends %d, want a single send", posts)
 	}
 	got := declared.Load(h.dir)
 	if got.PolicyDigest != "sha256:new" || len(got.Tools) != 0 {
@@ -290,10 +317,11 @@ func TestDeclaredCacheResetsOnRepin(t *testing.T) {
 // the retry must fail back to send #1's verdict.
 func TestDeclaredRetrySharesTheOverallDeadline(t *testing.T) {
 	h := newHarness(t)
-	posts := 0
+	var log sendLog
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		posts++
-		if posts == 1 {
+		decodeRequest(t, r)
+		log.add("")
+		if log.count() == 1 {
 			time.Sleep(300 * time.Millisecond)
 			w.Write([]byte(`{"verdict":"deny","rule":"unresolved-input","reason":"unresolved-input: the call could not be resolved against the policy","needs_input":["arguments.recipient"],"policy_version":"email-guard-v1","policy_digest":"sha256:declared"}`))
 			return
@@ -312,8 +340,8 @@ func TestDeclaredRetrySharesTheOverallDeadline(t *testing.T) {
 	if exit != 0 {
 		t.Fatalf("exit %d, stdout: %s", exit, stdout)
 	}
-	if posts != 2 {
-		t.Fatalf("posts %d, want both attempts attempted", posts)
+	if log.count() != 2 {
+		t.Fatalf("sends %d, want both attempts attempted", log.count())
 	}
 	rec := h.lastReceipt()
 	if rec == nil || rec.Rule != "unresolved-input" {
