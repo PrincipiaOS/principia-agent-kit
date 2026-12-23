@@ -362,6 +362,7 @@ func killRound(t *testing.T, dir string, capBytes int64) {
 // seq keeps rising.
 func TestBufferRotationDropsSyncedPrefix(t *testing.T) {
 	dir := t.TempDir()
+	hermeticEnv(t, dir) // rotation saves the cursor — keep it out of the real config
 	path := filepath.Join(dir, "receipts.jsonl")
 	cfg := &config.Config{ChainID: "chn_rot00000000000000", BufferPath: path, BufferCapBytes: 2048}
 

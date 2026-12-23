@@ -109,6 +109,70 @@ func TestMalformedConfigFailsLoud(t *testing.T) {
 	}
 }
 
+// R7 hardening — Save refuses to swap the chain id under an existing
+// config, so a stray writer (a test that forgot hermetic scoping, a buggy
+// caller) cannot silently replace the machine's chain. Before this guard,
+// rotation-test fixtures clobbered the real config twice (2026-12-18,
+// 2026-12-22); with it, those writes are refused.
+func TestSaveRefusesChainIDSwap(t *testing.T) {
+	dir := hermetic(t)
+	first := &Config{ChainID: "chn_0123456789abcdef", BufferPath: filepath.Join(dir, "receipts.jsonl")}
+	if err := first.Save(); err != nil {
+		t.Fatalf("initial save: %v", err)
+	}
+
+	stranger := &Config{ChainID: "chn_fedcba9876543210", BufferPath: filepath.Join(dir, "receipts.jsonl")}
+	if err := stranger.Save(); err == nil {
+		t.Fatalf("save with a different chain id must be refused (ledger R7)")
+	} else if !strings.Contains(err.Error(), "never changes in place") {
+		t.Fatalf("refusal must carry the R7 remediation, got: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "config.toml"))
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if !strings.Contains(string(raw), "chn_0123456789abcdef") || strings.Contains(string(raw), "chn_fedcba9876543210") {
+		t.Fatalf("refused save must leave the original config intact:\n%s", raw)
+	}
+
+	// An empty chain id over an existing one would strip the pin and make
+	// the next EnsureChainID mint a second chain — same refusal.
+	anonymous := &Config{BufferPath: filepath.Join(dir, "receipts.jsonl")}
+	if err := anonymous.Save(); err == nil {
+		t.Fatalf("save with an empty chain id over an existing one must be refused")
+	}
+
+	// Same-chain re-save stays allowed (the watermark cursor path).
+	if err := first.Save(); err != nil {
+		t.Fatalf("same-chain re-save: %v", err)
+	}
+
+	// Garbage is not protected: it already fails loud at Load, and saving
+	// over it is the repair path.
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("this line has no equals sign\n"), 0o600); err != nil {
+		t.Fatalf("write garbage: %v", err)
+	}
+	if err := stranger.Save(); err != nil {
+		t.Fatalf("save over unparsable file must proceed (repair path): %v", err)
+	}
+
+	// A pre-chain config (no chain_id line) is bootstrap territory: saving
+	// over it is allowed, and EnsureChainID then pins the fresh chain.
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("watermark_seq = 3\n"), 0o600); err != nil {
+		t.Fatalf("write pre-chain config: %v", err)
+	}
+	boot, err := Load()
+	if err != nil {
+		t.Fatalf("load pre-chain config: %v", err)
+	}
+	if boot.ChainID != "" {
+		t.Fatalf("pre-chain config must not carry a chain id, got %q", boot.ChainID)
+	}
+	if _, err := boot.EnsureChainID(); err != nil {
+		t.Fatalf("ensure chain over pre-chain config: %v", err)
+	}
+}
+
 func TestDefaults(t *testing.T) {
 	dir := hermetic(t)
 	cfg, err := Load()
