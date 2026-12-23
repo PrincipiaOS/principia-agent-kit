@@ -170,8 +170,27 @@ func Load() (*Config, error) {
 var chainIDShape = regexp.MustCompile(`^chn_[0-9a-f]{16}$`)
 
 // Save writes the config atomically (temp + rename), creating parent dirs.
+// It refuses to replace an existing readable config whose chain_id differs
+// from c's — including replacing it with an empty one. A chain id never
+// changes in place (ledger R7: regenerating one orphans the server-side
+// chain under the old id), so a mismatch means the caller built a config
+// from thin air — saving it would silently swap the machine's identity.
+// Unparsable existing files are not protected: they already fail loud at
+// Load, and a save that repairs garbage is a fix. The guard is
+// check-then-act, not serialized: a concurrent writer could swap the file
+// between the check and the rename. Every current caller saves a config it
+// loaded from that same file, so the window is theoretical — and the
+// rename stays atomic either way.
 func (c *Config) Save() error {
 	configPath, _ := Paths()
+	if raw, err := os.ReadFile(configPath); err == nil {
+		if kv, parseErr := parseTOMLSubset(string(raw)); parseErr == nil {
+			if old := kv["chain_id"]; old != "" && old != c.ChainID {
+				return fmt.Errorf("refusing to overwrite %s: on-disk chain_id %q != %q — a chain id never changes in place (ledger R7); delete the file to start a fresh chain deliberately",
+					configPath, old, c.ChainID)
+			}
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o700); err != nil {
 		return fmt.Errorf("create config dir: %w", err)
 	}
