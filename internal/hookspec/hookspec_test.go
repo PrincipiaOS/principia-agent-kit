@@ -31,6 +31,14 @@ func TestContractCasesParse(t *testing.T) {
 			if resp.Rule != tc.WantRule {
 				t.Errorf("rule %q, want %q", resp.Rule, tc.WantRule)
 			}
+			if len(resp.NeedsInput) != len(tc.WantNeedsInput) {
+				t.Errorf("needs_input %v, want %v", resp.NeedsInput, tc.WantNeedsInput)
+			}
+			for i, path := range tc.WantNeedsInput {
+				if i < len(resp.NeedsInput) && resp.NeedsInput[i] != path {
+					t.Errorf("needs_input[%d] %q, want %q", i, resp.NeedsInput[i], path)
+				}
+			}
 		})
 	}
 }

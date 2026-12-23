@@ -7,6 +7,8 @@ package cli
 
 import (
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/PrincipiaOS/principia-agent-kit/internal/config"
+	"github.com/PrincipiaOS/principia-agent-kit/internal/declared"
 	"github.com/PrincipiaOS/principia-agent-kit/internal/evaluate"
 	"github.com/PrincipiaOS/principia-agent-kit/internal/extract"
 	"github.com/PrincipiaOS/principia-agent-kit/internal/hookspec"
@@ -164,16 +167,139 @@ func RunCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) (exit in
 
 	// §6.3 step 5: authenticated — evaluate, map, receipt, emit (the
 	// receipt lands before the emit, per §6.3's order of operations).
+	//
+	// Policy-set-declared extraction (principia-backend
+	// docs/policy-set-declared-extraction.md): pre-ship the pinned policy's
+	// declared paths from the local cache; on an unresolved-input deny,
+	// learn them from needs_input and retry once. One receipt per
+	// invocation either way; one call_ref ties the attempts together in the
+	// decision ledger.
+	_, dataDir := config.Paths()
+	businessUnit := config.BusinessUnitID
+	idx := declared.Load(dataDir)
+	if learned := idx.PathsFor(businessUnit, ext.Tool); len(learned) > 0 {
+		mergeDeclared(ext, hook.ToolInput, learned)
+	}
+
+	// One overall deadline across both sends: the retry inherits the
+	// remaining budget instead of a fresh one, so the learn path cannot
+	// double the worst-case wall clock against a fixed host deadline.
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		time.Duration(cfg.OverallTimeoutMS)*time.Millisecond,
+	)
+	defer cancel()
+
+	callRef := newCallRef()
 	req := buildEvaluateRequest(cfg, hook, ext, opts)
+	req.CallRef = callRef
 	client := evaluate.NewClient(cfg.EvaluatorBaseURL, token, evaluate.Budgets{
 		Connect: time.Duration(cfg.ConnectTimeoutMS) * time.Millisecond,
 		Overall: time.Duration(cfg.OverallTimeoutMS) * time.Millisecond,
 	})
-	resp, callErr := client.Evaluate(context.Background(), req)
+
+	// The receipt must pair the recorded digest with the send that
+	// produced the recorded verdict: send #1's digest survives a failed
+	// retry even though the merge already widened the arguments.
+	decisionDigest, derr := ext.Digest()
+	if derr != nil {
+		panic(fmt.Errorf("request digest: %v", derr))
+	}
+	resp, callErr := client.Evaluate(ctx, req)
+
+	// One retry, never a loop: send again only when the deny names paths
+	// the first send did not carry AND the raw tool input can supply at
+	// least one of them. A still-unresolvable path after the retry is the
+	// honest final verdict.
+	var learned []string
+	if callErr == nil && resp != nil && resp.Verdict == hookspec.VerdictDeny &&
+		len(resp.NeedsInput) > 0 && len(resp.NeedsInput) <= extract.MaxDeclaredPaths {
+		learned = resp.NeedsInput
+		argsBeforeRetry := deepCopyMap(ext.Arguments)
+		if mergeDeclared(ext, hook.ToolInput, resp.NeedsInput) {
+			retry := buildEvaluateRequest(cfg, hook, ext, opts)
+			retry.CallRef = callRef
+			if retried, retryErr := client.Evaluate(ctx, retry); retryErr == nil {
+				resp = retried
+				decisionDigest, derr = ext.Digest()
+				if derr != nil {
+					panic(fmt.Errorf("request digest: %v", derr))
+				}
+			} else {
+				// The retry failed to produce a verdict: pair send #1's
+				// recorded verdict with send #1's digest AND arguments.
+				ext.Arguments = argsBeforeRetry
+			}
+		}
+	}
+	if callErr == nil && resp != nil && idx.Observe(resp.PolicyDigest, businessUnit, ext.Tool, learned) {
+		_ = idx.Save(dataDir) // a cache write failure costs one retry next call
+	}
 
 	d := evaluate.Translate(evaluate.Input{Response: resp, CallErr: callErr})
-	writeDecisionReceipt(cfg, hook, ext, resp, d, started, opts)
+	writeDecisionReceipt(cfg, hook, ext, decisionDigest, resp, d, started, opts)
 	return emitDecision(d, stdout, stderr)
+}
+
+// mergeDeclared ships declared argument paths from the raw tool input into
+// the extraction's Arguments, returning whether at least one path added a
+// value the extraction had not already shipped — the retry is only worth a
+// second round trip when the evaluator will see something new. Every error
+// degrades to "nothing merged": a broken declared list must never fail the
+// call.
+func mergeDeclared(ext *extract.Extraction, input map[string]any, paths []string) bool {
+	if ext == nil || len(paths) == 0 || len(paths) > extract.MaxDeclaredPaths {
+		return false
+	}
+	fresh := make([]string, 0, len(paths))
+	for _, path := range paths {
+		// ResolvesArgumentPath walks any map the way the evaluator does, so
+		// it works identically on the raw tool input and on the
+		// Arguments-shaped extraction output.
+		if path != "" &&
+			!extract.ResolvesArgumentPath(ext.Arguments, path) &&
+			extract.ResolvesArgumentPath(input, path) {
+			fresh = append(fresh, path)
+		}
+	}
+	if len(fresh) == 0 {
+		return false
+	}
+	resolved, err := extract.DeclaredArguments(input, fresh)
+	if err != nil || len(resolved) == 0 {
+		return false
+	}
+	if ext.Arguments == nil {
+		ext.Arguments = map[string]any{}
+	}
+	extract.MergeArguments(ext.Arguments, resolved)
+	return true
+}
+
+// newCallRef mints the id the evaluate contract carries as call_ref —
+// random per invocation, so identical repeat calls never collide, and the
+// decision ledger's per-attempt records collapse on it at read time. Mint
+// failure leaves it empty: the field is optional.
+func newCallRef() string {
+	var b [16]byte
+	if _, err := cryptorand.Read(b[:]); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// deepCopyMap copies the map skeleton, sharing leaf values (they are never
+// mutated in place — merges only replace entries).
+func deepCopyMap(src map[string]any) map[string]any {
+	out := make(map[string]any, len(src))
+	for key, value := range src {
+		if m, ok := value.(map[string]any); ok {
+			out[key] = deepCopyMap(m)
+			continue
+		}
+		out[key] = value
+	}
+	return out
 }
 
 // parseCheckArgs reads the post-`check` arguments. Two flag forms each
@@ -420,11 +546,17 @@ func writeFailureReceipt(cfg *config.Config, d evaluate.Decision, started time.T
 	appendReceipt(cfg, rec)
 }
 
-func writeDecisionReceipt(cfg *config.Config, hook *hookspec.HookInput, ext *extract.Extraction, resp *hookspec.EvaluateResponse, d evaluate.Decision, started time.Time, opts checkOptions) {
+func writeDecisionReceipt(cfg *config.Config, hook *hookspec.HookInput, ext *extract.Extraction, requestDigest string, resp *hookspec.EvaluateResponse, d evaluate.Decision, started time.Time, opts checkOptions) {
 	rec, err := receiptDraft(cfg, hook, ext, started, opts)
 	if err != nil {
 		countOrphanDrop(cfg)
 		return
+	}
+	// The caller supplies the digest of the send that produced resp: a
+	// failed needs-input retry leaves ext carrying the retry's widened
+	// arguments while resp still records send #1's verdict.
+	if requestDigest != "" {
+		rec.RequestDigest = requestDigest
 	}
 	rec.Code = d.ReceiptCode
 	// Receipt verdict follows the §9 row's effect: exit-0 rows carry the
