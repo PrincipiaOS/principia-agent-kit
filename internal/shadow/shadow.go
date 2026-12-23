@@ -17,6 +17,6 @@ const GuidanceShadow = "principia is in shadow mode (unconfigured): the call was
 // GuidanceNoPolicy is the keyed-but-no-pin reason (decision D2, ledger R2):
 // the evaluator's no_policy_pinned deny is rendered as a guidance ALLOW —
 // the alternative is exactly the per-call deny-noise the launch plan
-// forbids. Enforcement begins on the next call after a pack is pinned
-// (cache-miss propagation).
-const GuidanceNoPolicy = "no policy pack is pinned yet: the call was not policy-checked. " + GuidanceNotConfigured
+// forbids. Enforcement begins on the next call after a policy set is
+// pinned (cache-miss propagation).
+const GuidanceNoPolicy = "no policy set is pinned yet: the call was not policy-checked. " + GuidanceNotConfigured

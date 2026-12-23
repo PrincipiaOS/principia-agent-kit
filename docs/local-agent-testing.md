@@ -75,7 +75,7 @@ Sanity-check the token **before** restarting Claude Code — one pipe isolates c
 ```sh
 echo '{"session_id":"sanity","tool_name":"Bash","tool_input":{},"hook_event_name":"PreToolUse"}' \
   | PRINCIPIA_EVALUATOR_TOKEN=evt_… ~/.local/bin/principia check
-# good: {"hookSpecificOutput":{…"permissionDecision":"allow"…}} — the reason starts "no policy pack is pinned yet…" (nothing pinned yet — guidance)
+# good: {"hookSpecificOutput":{…"permissionDecision":"allow"…}} — the reason starts "no policy set is pinned yet…" (nothing pinned yet — guidance)
 # bogus: principia: call blocked (evaluator_unavailable): evaluator returned HTTP 401
 ```
 
@@ -91,7 +91,7 @@ Restart Claude Code in the project — settings, env, and hooks are read at star
 
 Do ordinary work: edit a file, run a command, fetch a page. Every tool call **proceeds**. Where you'd notice enforcement: run `principia status` — receipts show code `not_configured`, and coverage (the share of recent calls a policy actually decided, vs. not-applicable, vs. not-configured) counts them. The hook's allow reason (shown in transcript mode / `claude --verbose`, not in the default chat view) reads verbatim:
 
-> no policy pack is pinned yet: the call was not policy-checked. principia is not enforcing yet — run /principia:packs to pick a starter policy
+> no policy set is pinned yet: the call was not policy-checked. principia is not enforcing yet — run /principia:packs to pick a starter policy
 
 The `/principia:packs` advice is a placeholder for the not-yet-built command — **ignore it**; pinning is step 7. This kindness branch is deliberate: minute-one is guidance, never per-call deny-noise.
 
@@ -127,7 +127,7 @@ mv /tmp/principia.bak ~/.local/bin/principia
 
 A **pack** is a small named policy — the starter here is a path-guard binding Write/Edit to the project root — and pinning it is what turns guidance into enforcement; step 8's beats 1–3 depend on it. The self-serve UX (`principia packs list/pin`, a portal packs page) isn't built yet; today pinning goes through the admin policy-set flow — `POST /api/v1/policy-sets/{version}:approve` then `…:pin` with the 2a admin token. Concretely: get the starter path-guard pack compiled and approved for the demo org, then pin it. Coordinate with the Principia side for this one step, or run it with backend access; the exact starter-pack artifact + steps will be written up here when first executed (see open questions).
 
-You can confirm the pin yourself, no operator needed: re-run the step-4 sanity pipe — the "no policy pack is pinned yet" guidance disappears (an allow now stamps a policy version + digest) — or run `principia status` and look for the pinned-policy line. Enforcement goes live on the next call after the pin (no restart).
+You can confirm the pin yourself, no operator needed: re-run the step-4 sanity pipe — the "no policy set is pinned yet" guidance disappears (an allow now stamps a policy version + digest) — or run `principia status` and look for the pinned-policy line. Enforcement goes live on the next call after the pin (no restart).
 
 *Once the packs UX ships, a real user replaces this entire step with `/principia:packs` → pick a starter pack → done; enforcement goes live on the next call (cache-miss propagation, no restart).*
 

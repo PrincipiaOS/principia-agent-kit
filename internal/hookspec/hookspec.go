@@ -57,6 +57,14 @@ type EvaluateRequest struct {
 	Identity  Identity       `json:"identity"`
 	Request   RequestMeta    `json:"request"`
 	Arguments map[string]any `json:"arguments,omitempty"`
+	// CallRef is the caller-minted id for ONE hook invocation, shared by
+	// every evaluate send that invocation makes (pack-declared extraction's
+	// needs-input retry). The decision ledger records one row per attempt
+	// under the shared ref — the column was reserved for exactly this
+	// (decision_records: "call_ref stays NULL until tier-2 gives the
+	// contract a call id to dedupe on"). Optional: older evaluators ignore
+	// it, and a mint failure omits it.
+	CallRef string `json:"call_ref,omitempty"`
 }
 
 // EvaluateResponse is the evaluator → CLI verdict. `policy_version` /
@@ -70,6 +78,14 @@ type EvaluateResponse struct {
 	PolicyVersion    string `json:"policy_version,omitempty"`
 	PolicyDigest     string `json:"policy_digest,omitempty"`
 	Outcome          string `json:"outcome,omitempty"`
+	// NeedsInput is the pack-declared extraction hook: on a deny whose rows
+	// could not resolve because their bound argument paths were absent from
+	// the shipped arguments, the evaluator lists those paths
+	// (`arguments.<key>…`, dotted) from the PINNED policy — never from the
+	// call. The CLI re-extracts them from the original tool input and sends
+	// once more. Absent on every other verdict; older evaluators never set
+	// it and older CLIs drop it (additive rule).
+	NeedsInput []string `json:"needs_input,omitempty"`
 }
 
 // ParseEvaluateResponse decodes a 200 body. Unknown fields pass through

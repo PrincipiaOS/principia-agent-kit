@@ -18,10 +18,13 @@ type ContractCase struct {
 	WantParseErr bool
 	// WantVerdict / WantOutcome / WantRule assert the decoded fields.
 	// WantOutcome asserts D1: `pass` / `not-applicable` on allows, absent
-	// on denies, tolerated-absent on pre-D1 servers.
-	WantVerdict string
-	WantOutcome string
-	WantRule    string
+	// on denies, tolerated-absent on pre-D1 servers. WantNeedsInput asserts
+	// the pack-declared extraction hook (needs_input rides an
+	// unresolved-input deny only).
+	WantVerdict    string
+	WantOutcome    string
+	WantRule       string
+	WantNeedsInput []string
 }
 
 // ContractCases is the shared golden set.
@@ -61,6 +64,19 @@ func ContractCases() []ContractCase {
 			WantVerdict: VerdictDeny,
 			WantOutcome: "",
 			WantRule:    "refund.per_call_limit.tier2",
+		},
+		{
+			// Policy-set-declared extraction: the same unresolved-input
+			// deny, now naming the paths the pinned policy set binds so the
+			// CLI can re-ship them from the raw tool input. Additive field
+			// — the body above (no needs_input) must parse identically on
+			// old CLIs.
+			Name:           "deny_needs_input_declared_paths",
+			Body:           []byte(`{"verdict":"deny","rule":"unresolved-input","reason":"unresolved-input: the call could not be resolved against the policy","needs_input":["arguments.recipient_email"],"policy_version":"email-guard-v1","policy_digest":"sha256:def"}`),
+			WantVerdict:    VerdictDeny,
+			WantOutcome:    "",
+			WantRule:       "unresolved-input",
+			WantNeedsInput: []string{"arguments.recipient_email"},
 		},
 		{
 			// Decision D2: the evaluator's tenant-state denial — policy
