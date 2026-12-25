@@ -1,21 +1,23 @@
-# Authoring Principia packs — the guide for AI agents
+# Authoring Principia policy sets — the guide for AI agents
 
 You (the agent) are the author: the human states a rule in plain language,
-you turn it into a pack — a domain model, a policy set, and a rulebook — and
-submit it for their approval. **You never approve.** Approval is the human's
-action, taken in the Principia portal with their sign-in; you hold a
-`service` key, never an `admin` key, and a pack you authored must always be
-approved by someone who can say no to you.
+you turn it into a policy set — a domain model, a policy set file, and a
+rulebook — and submit it for their approval. **You never approve.** Approval
+is the human's action, taken in the Principia portal with their sign-in; you
+hold a `service` key, never an `admin` key, and a policy set you authored
+must always be approved by someone who can say no to you.
 
 Read this whole file before authoring. Every rule in it exists because a
-pack that violates it is either refused, silently ignored, or blanket-denies
-a tool at runtime.
+policy set that violates it is either refused, silently ignored, or
+blanket-denies a tool at runtime.
 
 Last verified against a principia-backend checkout carrying the `not_equals`
-bound comparator and `lower` transform (in review at this header's date) and
-principia-agent-kit `main` (post PR #3), 2026-12-25.
+bound comparator and `lower` transform (in review at this header's date) plus
+`main`'s policy-set-declared extraction — `docs/policy-set-declared-extraction.md`
+— and against principia-agent-kit `main` (the needs-input retry in
+`internal/cli/check.go`), 2026-12-25.
 
-## The pack: three files
+## The policy set: three files
 
 | File | What it is |
 |---|---|
@@ -82,9 +84,9 @@ contradiction and refuses to compile.
 
 ## Policy set and rulebook
 
-- `policySetId` names the pack; `organization` must equal the submitting
-  organization's id (placeholder `REPLACE_WITH_YOUR_ORG_ID` is patched at
-  submit time — a mismatch is refused).
+- `policySetId` names the policy set; `organization` must equal the
+  submitting organization's id (placeholder `REPLACE_WITH_YOUR_ORG_ID` is
+  patched at submit time — a mismatch is refused).
 - `enforced` levers decide verdicts. `contextual` levers are authored but
   deliberately not enforced (say why in `reason`). No lever in both lists.
 - Every enforced lever's `ruleIds` must exist as headings in the rulebook
@@ -94,10 +96,19 @@ contradiction and refuses to compile.
 ## Before you write a single node — know your tools and your adapter
 
 You know your own tools: their names, their parameters, and their types are
-in your context. Four mandatory checks, every time:
+in your context. But your session's context is not the gateway's ground
+truth — cron runs, other agents, and MCP servers can expose tools you will
+never see in a conversation. Five mandatory checks, every time:
+
+0. **Discover the real surface from evidence.** Enumerate the distinct
+   `tool_name` values in `~/.local/share/principia/receipts.jsonl` — the
+   receipt ledger records every gated call (all run origins: user, cron,
+   heartbeat, memory), so it is what the gate actually saw. Author against
+   those names and your own schema for argument shapes, never against
+   invented ones.
 
 1. **Exact tool name.** Rows match `toolName` literally. If the human says
-   "email" but your tool is `gmail_send_email`, the pack must name
+   "email" but your tool is `gmail_send_email`, the policy set must name
    `gmail_send_email`. A wrong name never matches: every call to the real
    tool resolves `not-applicable` and **proceeds ungated, silently**.
 2. **Exact argument path and presence.** `arguments.to` must be a key the
@@ -109,12 +120,12 @@ in your context. Four mandatory checks, every time:
    *differently per kind*: `lower`, `scale`, `compare`, and `band_map`
    refuse a list outright (and `identity` fails it at the concept's type
    check) → `indeterminate` → **every call denied fail-closed** (the tool
-   stops working, loudly); `equals` and `member` → always false → **every
-   call denied**; `not_equals` compares the whole list to the string →
-   always true → **silently ungated** (on a probe this reads like a clean
-   pass, which can fool you). If the tool's argument is an array, do NOT
-   author a scalar rule for it: tell the human this rule needs list-aware
-   support and stop.
+   stops working, loudly); `equals` and `member` compare the
+   whole list → always false → **every call denied**; `not_equals` compares
+   the whole list to the string → always true → **silently ungated** (on a
+   probe this reads like a clean pass, which can fool you). If the tool's
+   argument is an array, do NOT author a scalar rule for it: tell the human
+   this rule needs list-aware support and stop.
 4. **String rules are full-string; case-fold only if you author it.** The
    deny packs map the address through `lower` so `Blocked@Example.com`
    resolves to the same value as `blocked@example.com` — put that mapping
@@ -122,44 +133,65 @@ in your context. Four mandatory checks, every time:
    decorated value like `"Name <blocked@example.com>"` is a different
    string and passes: state that to the human.
 
-## The extraction boundary (OpenClaw today) — read this twice
+## What crosses the boundary — policy-set-declared extraction — read this twice
 
 A row can only decide a call if the gate ships that call's arguments to the
-evaluator. **On OpenClaw today, almost no arguments are shipped**: only
-`web_fetch` captures a real argument (`arguments.url`); `exec` captures
-nothing; and every other tool — including any email tool — ships **empty
-arguments** (preserving only the tool name). Consequence: an argument-side
-source on a non-extracted tool compiles clean, passes all three submission
-checks, gets approved and pinned — and then **blanket-denies every call to
-that tool** (`indeterminate` → fail-closed), because there is nothing to
-resolve.
+evaluator. What ships is two-layered:
 
-So, before authoring an argument-side rule on OpenClaw:
+- **Baseline rows always ship.** `web_fetch` carries `arguments.url` (and
+  `arguments.host`); `exec` carries nothing (the command is digested, never
+  sent); gmail send/reply carry `arguments.recipient_email` only — subject,
+  body, and cc/bcc lists stay off the wire (the cc/bcc hole is real: v1
+  cannot bind them). Every other tool ships empty arguments from the table.
+- **Policy-set-declared paths ship on top.** The pinned policy set's rows
+  name the `arguments.<key>` paths they bind, and the CLI resolves exactly
+  those paths from the raw tool input: the evaluator lists them in
+  `needs_input` on an unresolved-input deny, the CLI re-extracts from the
+  original call and sends once more, and the learned paths persist under the
+  pin's digest so the steady state is a single send. This is the
+  policy-set-declared-extraction contract (principia-backend
+  `docs/policy-set-declared-extraction.md`) — the pinned policy, which a
+  human approved, is the declaration of what crosses the boundary.
 
-- Author only against **captured payloads** — argument shapes recorded by
-  the capture plugin or present in an existing pack's evidence — not against
-  invented ones. General per-tool argument extraction is a planned phase
-  (Phase C); until it lands, most argument-level rules on OpenClaw will
-  blanket-deny their tool.
-- Run `simulate.py` before submitting (see below) — it exercises resolution
-  with realistic arguments, but it cannot tell you what the gate will
-  actually ship. Only captured evidence can.
-- If the human needs the rule enforced *now* against a non-extracted tool,
-  say plainly: approving this pack denies the tool wholesale until
-  extraction support lands. That may still be what they want (a hard stop),
-  but it is their informed choice, made in the portal, not yours.
+So author argument-side rules against **your instance's real tool schema** —
+this is the one place your in-context knowledge is the right source — with
+these discipline points:
 
-Other hosts differ: this boundary is the OpenClaw adapter's extraction
-table, not a Principia limit. On hosts that ship full arguments
-(Claude Code PreToolUse sends the tool input verbatim), argument-side rules
-resolve normally.
+- Checks 1 and 2 above still govern: the tool name and the argument path
+  must match the wire exactly. OpenClaw lowercases Composio slugs — bind
+  `composio-gmail__gmail_send_email` with `arguments.recipient_email`,
+  never `GMAIL_SEND_EMAIL` or `send_email` (a shape-template binding copied
+  from `personal-assistant-v2`'s `send_email`/`arguments.to` blanket-fails
+  on OpenClaw).
+- Arguments that are legitimately absent on some calls (an optional
+  recipient; a cc-only send) leave the row unresolved on exactly those
+  calls — a fail-closed deny. Say that to the human if the rule binds an
+  optional argument.
+- On an older pipeline (CLI or evaluator predating the contract), the
+  needs-input learning does not exist: an argument-side rule on a
+  non-extracted tool compiles clean, passes every submission check, gets
+  approved and pinned — and then **blanket-denies every call to that tool**
+  (`unresolved-input` → fail-closed). If that pipeline is what is deployed,
+  say plainly: approving this policy set denies the tool wholesale until
+  either side upgrades. That may still be what they want (a hard stop), but
+  it is their informed choice, made in the portal, not yours.
+- Evidence still beats schema: if the receipt ledger or an existing policy
+  set's bindings contradict your schema about what a call carries, believe
+  the receipts and stop.
+
+Other hosts differ in their baseline only: Claude Code's `mcp__*` tools ship
+their tool input verbatim, so argument-side rules resolve there without the
+learning step (its Write/Edit/WebFetch rows are table-shaped like OpenClaw's,
+and an unrowed Claude Code tool fails extraction entirely). The
+policy-set-declared contract is host-agnostic.
 
 ## Validate before you submit
 
-- If a Principia backend checkout sits next to this repo, run the pack's
-  `simulate.py` (`cd ../principia-backend && uv run python
-  ../principia-agent-kit/<pack>/simulate.py`) — it exercises parse → compile
-  → the real engine on synthetic calls. Copy it into a new pack and adapt.
+- If a Principia backend checkout sits next to this repo, run the policy
+  set's `simulate.py` (`cd ../principia-backend && uv run python
+  ../principia-agent-kit/<policy-set>/simulate.py`) — it exercises parse →
+  compile → the real engine on synthetic calls. Copy it into a new policy
+  set and adapt.
 - Otherwise the API is your validator: submission runs three deterministic
   checks (compile, mapping-lint, traceability) and returns their results —
   a 422 names the file and the parse error; failing checks come back as
@@ -170,15 +202,15 @@ resolve normally.
   ≥ 10 observed calls of the guarded tool in that log (`sparse_tool`
   otherwise).
 
-## The four-outcome diagnostic — one probe, one receipts line
+## The probe diagnostic — one probe, one receipts line
 
-After the pack is live, make ONE probe call and read the probe's line in
-the receipt ledger (`~/.local/share/principia/receipts.jsonl` — the fields
-`verdict`, `rule`, `outcome`). Do not diagnose from the observe log alone:
-it collapses `pass` and `not-applicable` into one `allow/ok` line and every
-denial into one `deny/policy_violation` line — the dangerous distinction is
-only in receipts. (The observe log lives wherever the gateway's
-`observeLogPath` config points; the setup flow uses
+After the policy set is live, make ONE probe call and read the probe's line
+in the receipt ledger (`~/.local/share/principia/receipts.jsonl` — the
+fields `verdict`, `rule`, `outcome`). Do not diagnose from the observe log
+alone: it collapses `pass` and `not-applicable` into one `allow/ok` line and
+every denial into one `deny/policy_violation` line — the dangerous
+distinction is only in receipts. (The observe log lives wherever the
+gateway's `observeLogPath` config points; the setup flow uses
 `~/.local/share/principia/observe.jsonl`.)
 
 Probe the guarded tool, then read its newest receipt:
@@ -186,7 +218,7 @@ Probe the guarded tool, then read its newest receipt:
 | Probe receipt | Meaning | Action |
 |---|---|---|
 | `verdict: allow`, `outcome: not-applicable` | the row never matched | wrong `toolName` — fix it (this is the silently-ungated case) |
-| `verdict: deny`, `rule: unresolved-input` | the path never resolved (possibly the extraction boundary) | wrong `parameterPath`, or the adapter ships no arguments for this tool — see the boundary section |
+| `verdict: deny`, `rule: unresolved-input` | the path never resolved | wrong `parameterPath`, or the argument is genuinely absent from the call; on a pre-contract pipeline also "no baseline row ships this tool" — see the boundary section |
 | `verdict: deny`, `rule: concept-resolution` | the value's type refused the transform | fix the transform or path |
 | `verdict: deny`, `rule: bound-breach` | the rule binds and denied the probe | correct — report to the human |
 | `verdict: allow`, `outcome: pass` | the rule binds and allowed the probe | correct — report to the human |

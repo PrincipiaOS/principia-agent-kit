@@ -61,6 +61,8 @@ func assertRow(t *testing.T, name string, d Decision, in Input) {
 		if !strings.Contains(d.Reason, "Retry with") {
 			t.Errorf("deny reason must carry the corrective action, got %q", d.Reason)
 		}
+	case name == "deny_needs_input_declared_paths":
+		wantDenyJSON(t, d, receipts.CodePolicyViolation)
 	case strings.HasPrefix(name, "parse_error"):
 		if d.ExitCode != 2 || d.ReceiptCode != receipts.CodeEvaluatorUnavail {
 			t.Fatalf("garbage/unknown verdict must fail closed as evaluator_unavailable, got exit %d code %s", d.ExitCode, d.ReceiptCode)

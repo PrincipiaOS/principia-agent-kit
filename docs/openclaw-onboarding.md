@@ -59,7 +59,7 @@ The plugin never holds a credential: every tool-call check runs as a subprocess 
 
 (`env.vars` only fills keys the process doesn't already have; `~/.openclaw/.env` works too.) Then **restart the Gateway** — env applies at process start, not on reload.
 
-Sanity-check the token before wiring the host — a good token prints the **not-configured guidance allow** (an allow JSON whose reason starts "no policy pack is pinned yet…"), a bogus token prints the 401 block:
+Sanity-check the token before wiring the host — a good token prints the **not-configured guidance allow** (an allow JSON whose reason starts "no policy set is pinned yet…"), a bogus token prints the 401 block:
 
 ```sh
 echo '{"session_id":"sanity","tool_name":"exec","tool_input":{},"hook_event_name":"PreToolUse"}' \

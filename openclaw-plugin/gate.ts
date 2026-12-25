@@ -344,7 +344,7 @@ function anomalyOutcome(): Outcome {
 // documented in docs/openclaw-support.md.
 function allowCode(reason: string): string {
   if (reason.startsWith("principia is in shadow mode")) return "shadow";
-  if (reason.startsWith("no policy pack is pinned yet")) return "not_configured";
+	if (reason.startsWith("no policy set is pinned yet")) return "not_configured";
   return "ok";
 }
 
