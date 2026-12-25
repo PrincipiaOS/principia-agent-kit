@@ -11,8 +11,9 @@ Read this whole file before authoring. Every rule in it exists because a
 pack that violates it is either refused, silently ignored, or blanket-denies
 a tool at runtime.
 
-Last verified against principia-backend `main` (post PR #18) and
-principia-agent-kit `main` (post PR #3), 2026-12-21.
+Last verified against a principia-backend checkout carrying the `not_equals`
+bound comparator and `lower` transform (in review at this header's date) and
+principia-agent-kit `main` (post PR #3), 2026-12-25.
 
 ## The pack: three files
 
@@ -23,7 +24,7 @@ principia-agent-kit `main` (post PR #3), 2026-12-21.
 | `rulebook.md` | The rules in the human's words, with ids (`## R-01 …`) the policy set's `ruleIds` must trace to. Optional — but then no lever may cite `ruleIds` |
 
 Strict JSON: no duplicate keys, no `NaN`, UTF-8. Field names are camelCase.
-Use `packs/personal-assistant-v1/` as the shape template — including the
+Use `packs/personal-assistant-v2/` as the shape template — including the
 required literals (`conflictRule: "strictest-wins"`), the required
 `businessUnitId` on every edge and on every bounded concept
 (`unscoped_concept` is a compile refusal), and the exact edge keys
@@ -44,11 +45,12 @@ source ──REFERENCES_SOURCE──▶ mapping ──MAPS_TO_CONCEPT──▶ c
   nested keys). `response.<key>` paths cannot bind enforcement rows —
   verdicts happen before execution, so only the call's own arguments count.
 - **mapping** — a typed constructor (`transformation`), never an expression
-  string. The seven kinds:
+  string. The eight kinds:
 
   | kind | form | input → output |
   |---|---|---|
   | `identity` | `{}` | anything → same |
+  | `lower` | `{}` | string → string (`x.lower()`; a non-string is a fault → `indeterminate`) |
   | `scale` | `{"op": "div"\|"round_div"\|"mul"\|"round_mul", divisor/multiplier}` | number → number (booleans refuse); operands finite, ≤ 1e15 |
   | `band_map` | `{"table": {"AA": 1}}` | a listed band → the mapped scalar (an unlisted value is a fault, not a pass) |
   | `member` | `{"values": ["A", "B"]}` | anything → boolean (`x ∈ values`) |
@@ -65,12 +67,18 @@ source ──REFERENCES_SOURCE──▶ mapping ──MAPS_TO_CONCEPT──▶ c
 - **lever** — `owner` (a human's name) and `mandateVersion`. Only levers bound
   concepts; bounds carry `{variable, comparator, value}` where comparator is
   `min`/`max` (finite numbers, number concepts only), `equals` (single value
-  matching the concept type), or `allowed` (non-empty list, values matching
-  the concept type).
+  matching the concept type), `not_equals` (single value matching the
+  concept type — the deny form), or `allowed` (non-empty list, values
+  matching the concept type).
 
 Bound semantics: a bound is the **allow condition**. The call is denied when
-the resolved value violates it (e.g. bound `equals true` on a `not_equals`
-mapping denies exactly the excluded value). Multiple bounds = strictest wins.
+the resolved value violates it. `not_equals` bounds deny exactly the named
+value and never offer a retry example (a deny-form's compliant set is open
+— the engine escalates instead). Multiple bounds = strictest wins: two
+levers may deny different values (both binds land), and `allowed` + one
+`not_equals` deny together mean "allowed set minus the denied value" — the
+deny wins. An `equals` bound whose value a `not_equals` bound denies is a
+contradiction and refuses to compile.
 
 ## Policy set and rulebook
 
@@ -98,15 +106,21 @@ in your context. Four mandatory checks, every time:
    stops working entirely.
 3. **Argument type: scalar or list — and per-kind consequences.** A
    list-typed argument under a scalar rule does not fail loudly; it fails
-   *differently per kind*: `not_equals` compares the whole list to the
-   string → always true → **silently ungated**; `equals` and `member` →
-   always false → **every call denied** (on a probe this reads like a bound
-   breach, which can fool you). If the tool's argument is an array, do NOT
+   *differently per kind*: `lower`, `scale`, `compare`, and `band_map`
+   refuse a list outright (and `identity` fails it at the concept's type
+   check) → `indeterminate` → **every call denied fail-closed** (the tool
+   stops working, loudly); `equals` and `member` → always false → **every
+   call denied**; `not_equals` compares the whole list to the string →
+   always true → **silently ungated** (on a probe this reads like a clean
+   pass, which can fool you). If the tool's argument is an array, do NOT
    author a scalar rule for it: tell the human this rule needs list-aware
    support and stop.
-4. **String rules are full-string and case-sensitive.** State it to the
-   human: `Blocked@Example.com` ≠ `blocked@example.com` — a case-variant or
-   decorated value is a different string and passes.
+4. **String rules are full-string; case-fold only if you author it.** The
+   deny packs map the address through `lower` so `Blocked@Example.com`
+   resolves to the same value as `blocked@example.com` — put that mapping
+   in whenever casing variants should mean the same thing. Even then a
+   decorated value like `"Name <blocked@example.com>"` is a different
+   string and passes: state that to the human.
 
 ## The extraction boundary (OpenClaw today) — read this twice
 

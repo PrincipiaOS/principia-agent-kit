@@ -1,0 +1,73 @@
+{
+  "id": "dm-personal-assistant-v2",
+  "version": "v2",
+  "scope": {
+    "organizationName": "Personal",
+    "domain": "Personal AI Assistant"
+  },
+  "nodes": [
+    {
+      "id": "src-email-to",
+      "type": "source",
+      "businessUnitId": "personal",
+      "name": "Outbound email recipient",
+      "description": "Where the recipient lives: the email tool's own arguments, 'to' field. Must be a single string address — a list-typed field refuses the lower mapping and fails closed (indeterminate).",
+      "toolName": "send_email",
+      "parameterPath": "arguments.to"
+    },
+    {
+      "id": "map-email-recipient",
+      "type": "mapping",
+      "businessUnitId": "personal",
+      "name": "Recipient address, lower-cased",
+      "description": "Canonicalization only: case-folds the address so Blocked@Example.com and blocked@example.com resolve to the same concept value. No policy lives in the mapping — the deny is the lever's bound.",
+      "transformation": {
+        "kind": "lower"
+      }
+    },
+    {
+      "id": "con-email-recipient",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Outbound email recipient",
+      "description": "The lower-cased primary recipient address of the call. The stable ontology quantity: further email rules become additional lever bounds on this concept.",
+      "conceptKey": "email_recipient",
+      "valueType": "string"
+    },
+    {
+      "id": "lev-email-guard",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Outbound Email Guard",
+      "description": "The personal-assistant email send guard. Adjust the blocked address by editing this lever's bound and re-approving — the rule lives here, not in the mapping.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v2"
+    }
+  ],
+  "edges": [
+    {
+      "businessUnitId": "personal",
+      "relationship": "REFERENCES_SOURCE",
+      "from": "src-email-to",
+      "to": "map-email-recipient"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MAPS_TO_CONCEPT",
+      "from": "map-email-recipient",
+      "to": "con-email-recipient"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-email-guard",
+      "to": "con-email-recipient",
+      "bound": {
+        "variable": "email_recipient",
+        "comparator": "not_equals",
+        "value": "blocked@example.com"
+      },
+      "rationale": "R-01 — never send email to blocked@example.com (any casing). Every other recipient satisfies the bound."
+    }
+  ]
+}

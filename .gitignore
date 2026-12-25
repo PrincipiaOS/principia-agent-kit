@@ -4,4 +4,4 @@ bench/out/
 .DS_Store
 
 # Personal (never publish): real-recipient blocklist pack
-packs/block-email-recipient-v1/
+packs/block-email-recipient-v2/
