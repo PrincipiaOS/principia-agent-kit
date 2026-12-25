@@ -47,7 +47,8 @@ source ──REFERENCES_SOURCE──▶ mapping ──MAPS_TO_CONCEPT──▶ c
   nested keys). `response.<key>` paths cannot bind enforcement rows —
   verdicts happen before execution, so only the call's own arguments count.
 - **mapping** — a typed constructor (`transformation`), never an expression
-  string. The eight kinds:
+  string. The eight kinds — the first four reshape the value; the last four
+  judge it into a boolean *fact*:
 
   | kind | form | input → output |
   |---|---|---|
@@ -60,12 +61,28 @@ source ──REFERENCES_SOURCE──▶ mapping ──MAPS_TO_CONCEPT──▶ c
   | `not_equals` | `{"value": v}` | anything → boolean (`x != v`) |
   | `compare` | `{"op": "lt"\|"le"\|"gt"\|"ge", "value": n}` | number → boolean (booleans refuse; value finite, ≤ 1e15) |
 
+  **A mapping states what a value means; only a lever states what may be
+  done.** The boolean-producing kinds are for *vocabulary*, not policy:
+  they translate the tool's own codes into a fact the ontology can share —
+  status `A_9` means approved, below 24 is a thin file, anything but `HOLD`
+  is an escalation. Such a fact stays true no matter what any lever says.
+  Litmus test before writing one: if the predicate is only true because
+  someone forbade or allowed a value — never mail this address, refund only
+  these tiers — it is the RULE itself: author it as the lever's bound (a
+  `not_equals` bound on the raw concept, the way
+  `packs/personal-assistant-v2/` does), never as a boolean mapping. The old
+  deny shape — a `not_equals` mapping onto a boolean concept bound
+  `equals true` — is retired: it hid the rule from the lever's owner and
+  rendered breaches as an unreadable `must be == True`.
+
   Bound and table values are finite and must match the concept's
   `valueType`. Results are normalized (floats collapse to ints; **6-decimal
   rounding** — `0.3333333333` arrives as `0.333333`, which matters for
   equality bounds after `scale`).
 - **concept** — `conceptKey`, `valueType: number | boolean | string`, optional
   `unit`. The mapping's output type must equal this type or nothing resolves.
+  A boolean concept is a fact the mapping derived (thin file, approval) —
+  what may be done about that fact is a lever's bound, not the mapping's.
 - **lever** — `owner` (a human's name) and `mandateVersion`. Only levers bound
   concepts; bounds carry `{variable, comparator, value}` where comparator is
   `min`/`max` (finite numbers, number concepts only), `equals` (single value
