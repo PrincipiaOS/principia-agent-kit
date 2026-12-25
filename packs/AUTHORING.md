@@ -11,10 +11,10 @@ Read this whole file before authoring. Every rule in it exists because a
 policy set that violates it is either refused, silently ignored, or
 blanket-denies a tool at runtime.
 
-Last verified against a principia-backend checkout carrying the `not_equals`
-bound comparator and `lower` transform (in review at this header's date) plus
-`main`'s policy-set-declared extraction — `docs/policy-set-declared-extraction.md`
-— and against principia-agent-kit `main` (the needs-input retry in
+Last verified against principia-backend `main` (post PR #26 — the
+`not_equals` bound comparator and `lower` transform; policy-set-declared
+extraction — `docs/policy-set-declared-extraction.md`) and
+principia-agent-kit `main` (the needs-input retry in
 `internal/cli/check.go`), 2026-12-25.
 
 ## The policy set: three files
