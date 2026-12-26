@@ -6,9 +6,10 @@ both directions.
 
 ## R-01 Blocked email recipient
 
-The assistant must never send email to blocked@example.com. Any other
-recipient is fine; the guard denies the send before it happens and tells the
-agent what to do instead (drop the recipient).
+The assistant must never send email to blocked@example.com, in any casing.
+Any other recipient is fine; the guard denies the send before it happens
+and escalates instead of retrying: the agent reports the boundary to the
+user or routes to the owner.
 
 ## R-02 Observe everything else (not enforced as a bound)
 

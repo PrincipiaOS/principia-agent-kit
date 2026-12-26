@@ -4,7 +4,7 @@ parse → compile → engine.evaluate — no server, no database, no credentials
 Run from anywhere (the backend checkout must sit next to this repo):
 
     cd ../principia-backend && uv run python \
-        ../principia-agent-kit/packs/personal-assistant-v1/simulate.py
+        ../principia-agent-kit/packs/personal-assistant-v2/simulate.py
 
 Expected: the blocked recipient denies with a corrective action, any other
 recipient passes, other tools resolve not-applicable, a missing recipient
@@ -35,11 +35,11 @@ ps_raw = json.loads((PACK / "policy-set.json").read_text())
 ps_raw["organization"] = "org-test-local"  # the runbook's jq step, simulated
 ps = parse_policy_set(json.dumps(ps_raw))
 
-# The blocked address straight from the authored mapping — never hardcoded.
+# The denied address straight from the lever's bound — never hardcoded.
 blocked = next(
-    node.transformation.value
-    for node in dm.nodes
-    if node.type == "mapping" and getattr(node.transformation, "kind", "") == "not_equals"
+    edge.bound.value
+    for edge in dm.edges
+    if edge.relationship == "MANAGES_BOUNDS" and edge.bound.comparator == "not_equals"
 )
 tool = dm.sources()[0].toolName
 recipient_key = dm.sources()[0].parameterPath.removeprefix("arguments.")
@@ -91,6 +91,10 @@ assert v5.outcome == "not-applicable", v5.outcome
 print(f"other business unit: outcome={v5.outcome}  (rows bind bu='personal')")
 
 v6 = run(tool, {"to": blocked.upper()})
-print(f"case-variant:        outcome={v6.outcome}  (exact-match: bypassed — known v1 limit)")
+assert v6.outcome == "fail" and v6.failed_signal == "bound-breach", v6.outcome
+print(
+    f"case-variant:        outcome={v6.outcome} signal={v6.failed_signal}"
+    "  (lower-mapped: casing no longer bypasses)"
+)
 
 print("\nALL SCENARIOS BEHAVED AS DESIGNED")

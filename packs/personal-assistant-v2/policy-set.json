@@ -1,5 +1,5 @@
 {
-  "policySetId": "ps-personal-assistant-v1",
+  "policySetId": "ps-personal-assistant-v2",
   "organization": "REPLACE_WITH_YOUR_ORG_ID",
   "conflictRule": "strictest-wins",
   "enforced": [
@@ -7,7 +7,7 @@
       "lever": "lev-email-guard",
       "activeFrom": null,
       "activeTo": null,
-      "note": "Starter personal-assistant guard: exact-match deny on one blocked email recipient. Observe everything else.",
+      "note": "Starter personal-assistant guard: deny one blocked email recipient, case-insensitively (the mapping lower-cases; the lever's not_equals bound denies). Observe everything else.",
       "ruleIds": ["R-01"]
     }
   ],
