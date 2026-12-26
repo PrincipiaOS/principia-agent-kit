@@ -65,8 +65,8 @@ source ──REFERENCES_SOURCE──▶ mapping ──MAPS_TO_CONCEPT──▶ c
   it is the RULE itself: author it as the lever's bound (a `not_equals`
   bound on the raw concept, the way `packs/personal-assistant-v2/` does).
   The old deny shape — a boolean-valued mapping that the lever bound
-  `equals true` — is no longer even expressible: the boolean-producing
-  mapping kinds were removed from the algebra on 2026-12-25.
+  `equals true` — is no longer even expressible: the algebra has no
+  boolean-producing mapping kinds.
 
   Bound and table values are finite and must match the concept's
   `valueType`. Results are normalized (floats collapse to ints; **6-decimal
