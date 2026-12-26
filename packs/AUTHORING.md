@@ -13,7 +13,8 @@ blanket-denies a tool at runtime.
 
 Last verified against principia-backend `main` (post PR #26 — the
 `not_equals` bound comparator and `lower` transform; policy-set-declared
-extraction — `docs/policy-set-declared-extraction.md`) and
+extraction — `docs/policy-set-declared-extraction.md` — and the 2026-12-25
+removal of the boolean-producing mapping kinds) and
 principia-agent-kit `main` (the needs-input retry in
 `internal/cli/check.go`), 2026-12-25.
 
@@ -47,8 +48,7 @@ source ──REFERENCES_SOURCE──▶ mapping ──MAPS_TO_CONCEPT──▶ c
   nested keys). `response.<key>` paths cannot bind enforcement rows —
   verdicts happen before execution, so only the call's own arguments count.
 - **mapping** — a typed constructor (`transformation`), never an expression
-  string. The eight kinds — the first four reshape the value; the last four
-  judge it into a boolean *fact*:
+  string. The four kinds — a mapping reshapes a value; it never judges:
 
   | kind | form | input → output |
   |---|---|---|
@@ -56,24 +56,17 @@ source ──REFERENCES_SOURCE──▶ mapping ──MAPS_TO_CONCEPT──▶ c
   | `lower` | `{}` | string → string (`x.lower()`; a non-string is a fault → `indeterminate`) |
   | `scale` | `{"op": "div"\|"round_div"\|"mul"\|"round_mul", divisor/multiplier}` | number → number (booleans refuse); operands finite, ≤ 1e15 |
   | `band_map` | `{"table": {"AA": 1}}` | a listed band → the mapped scalar (an unlisted value is a fault, not a pass) |
-  | `member` | `{"values": ["A", "B"]}` | anything → boolean (`x ∈ values`) |
-  | `equals` | `{"value": v}` | anything → boolean (`x == v`) |
-  | `not_equals` | `{"value": v}` | anything → boolean (`x != v`) |
-  | `compare` | `{"op": "lt"\|"le"\|"gt"\|"ge", "value": n}` | number → boolean (booleans refuse; value finite, ≤ 1e15) |
 
-  **A mapping states what a value means; only a lever states what may be
-  done.** The boolean-producing kinds are for *vocabulary*, not policy:
-  they translate the tool's own codes into a fact the ontology can share —
-  status `A_9` means approved, below 24 is a thin file, anything but `HOLD`
-  is an escalation. Such a fact stays true no matter what any lever says.
-  Litmus test before writing one: if the predicate is only true because
-  someone forbade or allowed a value — never mail this address, refund only
-  these tiers — it is the RULE itself: author it as the lever's bound (a
-  `not_equals` bound on the raw concept, the way
-  `packs/personal-assistant-v2/` does), never as a boolean mapping. The old
-  deny shape — a `not_equals` mapping onto a boolean concept bound
-  `equals true` — is retired: it hid the rule from the lever's owner and
-  rendered breaches as an unreadable `must be == True`.
+  **A mapping reshapes a value — units, codes, canonical form. It never
+  judges.** Every predicate is a lever bound: `min`/`max` on numbers,
+  `equals`/`not_equals` on a single value, `allowed` for a set. Litmus test
+  for where a predicate belongs: if it is only true because someone forbade
+  or allowed a value — never mail this address, refund only these tiers —
+  it is the RULE itself: author it as the lever's bound (a `not_equals`
+  bound on the raw concept, the way `packs/personal-assistant-v2/` does).
+  The old deny shape — a boolean-valued mapping that the lever bound
+  `equals true` — is no longer even expressible: the boolean-producing
+  mapping kinds were removed from the algebra on 2026-12-25.
 
   Bound and table values are finite and must match the concept's
   `valueType`. Results are normalized (floats collapse to ints; **6-decimal
@@ -81,8 +74,9 @@ source ──REFERENCES_SOURCE──▶ mapping ──MAPS_TO_CONCEPT──▶ c
   equality bounds after `scale`).
 - **concept** — `conceptKey`, `valueType: number | boolean | string`, optional
   `unit`. The mapping's output type must equal this type or nothing resolves.
-  A boolean concept is a fact the mapping derived (thin file, approval) —
-  what may be done about that fact is a lever's bound, not the mapping's.
+  A boolean concept is rare now — a `band_map` table that emits booleans, or
+  an argument that is natively boolean passing through `identity` — and what
+  may be done about it is a lever's bound, not the mapping's.
 - **lever** — `owner` (a human's name) and `mandateVersion`. Only levers bound
   concepts; bounds carry `{variable, comparator, value}` where comparator is
   `min`/`max` (finite numbers, number concepts only), `equals` (single value
@@ -132,17 +126,12 @@ never see in a conversation. Five mandatory checks, every time:
    tool's arguments actually carry on every real call. A wrong path makes
    every matched call `indeterminate` → **denied fail-closed** — the tool
    stops working entirely.
-3. **Argument type: scalar or list — and per-kind consequences.** A
-   list-typed argument under a scalar rule does not fail loudly; it fails
-   *differently per kind*: `lower`, `scale`, `compare`, and `band_map`
-   refuse a list outright (and `identity` fails it at the concept's type
-   check) → `indeterminate` → **every call denied fail-closed** (the tool
-   stops working, loudly); `equals` and `member` compare the
-   whole list → always false → **every call denied**; `not_equals` compares
-   the whole list to the string → always true → **silently ungated** (on a
-   probe this reads like a clean pass, which can fool you). If the tool's
-   argument is an array, do NOT author a scalar rule for it: tell the human
-   this rule needs list-aware support and stop.
+3. **Argument type: scalar or list.** A list-typed argument under a scalar
+   rule fails closed, loudly: `lower`, `scale`, and `band_map` refuse a
+   list outright → `indeterminate` → **every call denied** (the tool stops
+   working), and `identity` fails the list at the concept's type check the
+   same way. If the tool's argument is an array, do NOT author a scalar
+   rule for it: tell the human this rule needs list-aware support and stop.
 4. **String rules are full-string; case-fold only if you author it.** The
    deny packs map the address through `lower` so `Blocked@Example.com`
    resolves to the same value as `blocked@example.com` — put that mapping
