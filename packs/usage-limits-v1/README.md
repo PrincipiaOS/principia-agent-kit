@@ -13,6 +13,7 @@ variants (`modify` and `escalate`) appear in one pack.
 | Rule | Lever | Bound | Breach posture |
 |---|---|---|---|
 | R-01 Charge ceiling | `lev-charge-ceiling` | `spend_amount max 500` | **modify** — a compliant amount exists |
+| R-01 (floor) | `lev-spend-floor` | `spend_amount min 0` | discharges the sum aggregate's negative-admissible refusal — a contribution can never decrement the daily total |
 | R-02 Daily purchase ceiling | `lev-daily-ceiling` | `daily_spend max 100` (aggregate, op sum) | **escalate** — a running total is not an argument |
 | R-03 Home currency | `lev-home-currency` | `charge_currency equals "USD"` | escalate (equals admits one value) |
 | R-04 Blocked merchant | `lev-blocked-merchant` | `merchant_name not_equals "blocked-merchant.example.com"` | escalate (deny-form) |
@@ -21,9 +22,10 @@ variants (`modify` and `escalate`) appear in one pack.
 | R-06 Social posting cap | `lev-social-posting-cap` | `posts_sent max 10` (aggregate, op count) | escalate |
 | R-06 (sanity) | `lev-post-not-blank` | `post_content not_equals ""` | escalate — also the count's resolution driver |
 
-Every lever is enforced. R-05 and R-06 are each implemented by two levers
-(the cap and the sanity bound), both citing the same rule id — the
-traceability check walks that link in both directions.
+Every lever is enforced. R-01 is carried by two levers (the ceiling and
+the floor); R-05 and R-06 are each implemented by two levers (the cap and
+the sanity bound), both citing the same rule id — the traceability check
+walks that link in both directions.
 
 ## The aggregates
 
@@ -61,6 +63,10 @@ traceability check walks that link in both directions.
 
 - `blocked-merchant.example.com` is a stand-in, not a real merchant.
 - `"USD"` is a placeholder locale for the currency-surprise guard.
+- A sum aggregate's contributor bounds must exclude negative values —
+  hence the explicit `min 0` floor on `spend_amount`; without it the
+  compile refuses the policy (a passing negative contribution would
+  decrement the total, and the store refuses a total below zero).
 - The ceilings (500 / 100 / 30 / 10) are starter values inside real
   envelopes — Gmail allows ~500/day web and ~150/day SMTP, and
   deliverability guidance for a new sender is 20–50/day; the caps here sit

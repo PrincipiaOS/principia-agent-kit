@@ -7,9 +7,10 @@ cap and the sanity bound — so both cite the same rule.
 
 ## R-01 Charge ceiling
 
-The agent must never make a single card charge above $500. A breach offers
-a compliant retry (re-issue at or below the ceiling) or routes to the
-owner for sign-off.
+The agent must never make a single card charge above $500, and never
+makes a negative charge: amounts are at least zero, so the day's total
+only grows. A breach of the ceiling offers a compliant retry (re-issue at
+or below the ceiling) or routes to the owner for sign-off.
 
 ## R-02 Daily purchase ceiling
 

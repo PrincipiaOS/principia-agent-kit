@@ -126,8 +126,12 @@ Rules that hold here, because an aggregate takes no source chain:
   value never resolves on a call whose lever is contextual or whose source
   is response-side — the aggregate would silently under-count, and the
   compile refuses exactly that. The contributor must sit in the aggregate's
-  own business unit, and for `op: "sum"` it must be a number concept
-  (`count` ignores values, so any scalar concept may feed a count).
+  own business unit, and for `op: "sum"` it must be a number concept whose
+  enforced bounds exclude negative values — a `min >= 0` bound, a
+  non-negative `equals`, or an all-non-negative `allowed` set. Negative
+  contributions would decrement the day's total, and the store refuses a
+  total below zero, so an unguarded contributor is refused at compile
+  (`count` ignores values: any scalar concept may feed a count).
 - **No aggregate feeds another.** An aggregate's value is a total of call
   contributions, so an `AGGREGATES_INTO` edge between two aggregates is a
   cycle nothing grounds.

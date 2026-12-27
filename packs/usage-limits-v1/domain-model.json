@@ -11,7 +11,7 @@
       "type": "source",
       "businessUnitId": "personal",
       "name": "Charge amount",
-      "description": "Where a charge's amount lives: the card tool's own arguments, 'amount' field. A number argument passing through identity — a non-number refuses the type check and fails closed (indeterminate).",
+      "description": "Where a charge's amount lives: the card tool's own arguments, 'amount' field. A number argument passing through identity \u2014 a non-number refuses the type check and fails closed (indeterminate).",
       "toolName": "charge_card",
       "parameterPath": "arguments.amount"
     },
@@ -40,7 +40,7 @@
       "type": "concept",
       "businessUnitId": "personal",
       "name": "Daily Spend",
-      "description": "Engine-maintained running total of resolved spend amounts for the UTC day (window day, op sum). No mapping produces it — AGGREGATES_INTO edges feed it; its value on a call is the stored total plus what the call contributes.",
+      "description": "Engine-maintained running total of resolved spend amounts for the UTC day (window day, op sum). No mapping produces it \u2014 AGGREGATES_INTO edges feed it; its value on a call is the stored total plus what the call contributes.",
       "conceptKey": "daily_spend",
       "valueType": "number",
       "unit": "USD",
@@ -61,7 +61,7 @@
       "type": "mapping",
       "businessUnitId": "personal",
       "name": "Currency code, as sent",
-      "description": "Identity: the code is compared exactly as sent (placeholder locale — widen via the lever, not the mapping).",
+      "description": "Identity: the code is compared exactly as sent (placeholder locale \u2014 widen via the lever, not the mapping).",
       "transformation": {
         "kind": "identity"
       }
@@ -71,7 +71,7 @@
       "type": "concept",
       "businessUnitId": "personal",
       "name": "Charge Currency",
-      "description": "The currency code of one card charge. Not an aggregate contributor — a plain bounded concept.",
+      "description": "The currency code of one card charge. Not an aggregate contributor \u2014 a plain bounded concept.",
       "conceptKey": "charge_currency",
       "valueType": "string"
     },
@@ -89,7 +89,7 @@
       "type": "mapping",
       "businessUnitId": "personal",
       "name": "Merchant name, as sent",
-      "description": "Identity: exact string match. Decorated values ('Name <merchant>') are different strings and pass — state that to the human.",
+      "description": "Identity: exact string match. Decorated values ('Name <merchant>') are different strings and pass \u2014 state that to the human.",
       "transformation": {
         "kind": "identity"
       }
@@ -99,7 +99,7 @@
       "type": "concept",
       "businessUnitId": "personal",
       "name": "Merchant Name",
-      "description": "The merchant identifier of one card charge. Not an aggregate contributor — a plain bounded concept.",
+      "description": "The merchant identifier of one card charge. Not an aggregate contributor \u2014 a plain bounded concept.",
       "conceptKey": "merchant_name",
       "valueType": "string"
     },
@@ -127,7 +127,7 @@
       "type": "concept",
       "businessUnitId": "personal",
       "name": "Recipient Email",
-      "description": "The primary recipient address of one email send. Feeds the volume count through AGGREGATES_INTO (count ignores the value — only resolution counts).",
+      "description": "The primary recipient address of one email send. Feeds the volume count through AGGREGATES_INTO (count ignores the value \u2014 only resolution counts).",
       "conceptKey": "recipient_email",
       "valueType": "string"
     },
@@ -197,7 +197,7 @@
       "type": "lever",
       "businessUnitId": "personal",
       "name": "Daily Purchase Ceiling",
-      "description": "The day's total-spend cap, bound on the aggregate concept. Breaches escalate only — a running total is not an argument, so no compliant retry value exists.",
+      "description": "The day's total-spend cap, bound on the aggregate concept. Breaches escalate only \u2014 a running total is not an argument, so no compliant retry value exists.",
       "owner": "Gowtam Reddy (owner)",
       "mandateVersion": "v1"
     },
@@ -206,7 +206,7 @@
       "type": "lever",
       "businessUnitId": "personal",
       "name": "Home Currency",
-      "description": "Currency-surprise guard: only the home currency passes. Placeholder locale (USD) — widen or change it here, never in the mapping.",
+      "description": "Currency-surprise guard: only the home currency passes. Placeholder locale (USD) \u2014 widen or change it here, never in the mapping.",
       "owner": "Gowtam Reddy (owner)",
       "mandateVersion": "v1"
     },
@@ -215,7 +215,7 @@
       "type": "lever",
       "businessUnitId": "personal",
       "name": "Blocked Merchant",
-      "description": "Deny-list placeholder. A deny-form bound never offers a retry example — breaches escalate.",
+      "description": "Deny-list placeholder. A deny-form bound never offers a retry example \u2014 breaches escalate.",
       "owner": "Gowtam Reddy (owner)",
       "mandateVersion": "v1"
     },
@@ -233,7 +233,7 @@
       "type": "lever",
       "businessUnitId": "personal",
       "name": "Recipient Not Blank",
-      "description": "Sanity bound on the recipient — and the resolution driver: a count needs calls that resolve the contributor concept.",
+      "description": "Sanity bound on the recipient \u2014 and the resolution driver: a count needs calls that resolve the contributor concept.",
       "owner": "Gowtam Reddy (owner)",
       "mandateVersion": "v1"
     },
@@ -251,7 +251,16 @@
       "type": "lever",
       "businessUnitId": "personal",
       "name": "Post Not Blank",
-      "description": "Sanity bound on the post body — and the resolution driver for the posting count.",
+      "description": "Sanity bound on the post body \u2014 and the resolution driver for the posting count.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    },
+    {
+      "id": "lev-spend-floor",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Spend Floor",
+      "description": "Charges are never negative \u2014 the daily total only grows. Keeps the sum contributor's bounds from admitting negative values.",
       "owner": "Gowtam Reddy (owner)",
       "mandateVersion": "v1"
     }
@@ -345,7 +354,7 @@
         "comparator": "max",
         "value": 500
       },
-      "rationale": "R-01 — a single charge above $500 needs the human, not the agent."
+      "rationale": "R-01 \u2014 a single charge above $500 needs the human, not the agent."
     },
     {
       "businessUnitId": "personal",
@@ -357,7 +366,7 @@
         "comparator": "max",
         "value": 100
       },
-      "rationale": "R-02 — the day's running total stays under $100 without sign-off."
+      "rationale": "R-02 \u2014 the day's running total stays under $100 without sign-off."
     },
     {
       "businessUnitId": "personal",
@@ -369,7 +378,7 @@
         "comparator": "equals",
         "value": "USD"
       },
-      "rationale": "R-03 — a charge in any other currency is a surprise; surprises deny before the charge runs."
+      "rationale": "R-03 \u2014 a charge in any other currency is a surprise; surprises deny before the charge runs."
     },
     {
       "businessUnitId": "personal",
@@ -381,7 +390,7 @@
         "comparator": "not_equals",
         "value": "blocked-merchant.example.com"
       },
-      "rationale": "R-04 — never charge this merchant (placeholder: edit the bound to your real deny-list entry)."
+      "rationale": "R-04 \u2014 never charge this merchant (placeholder: edit the bound to your real deny-list entry)."
     },
     {
       "businessUnitId": "personal",
@@ -393,7 +402,7 @@
         "comparator": "max",
         "value": 30
       },
-      "rationale": "R-05 — at most 30 sends in a day; the 31st denies before it runs."
+      "rationale": "R-05 \u2014 at most 30 sends in a day; the 31st denies before it runs."
     },
     {
       "businessUnitId": "personal",
@@ -405,7 +414,7 @@
         "comparator": "not_equals",
         "value": ""
       },
-      "rationale": "R-05 — a blank recipient is never a send, and resolution drives the count."
+      "rationale": "R-05 \u2014 a blank recipient is never a send, and resolution drives the count."
     },
     {
       "businessUnitId": "personal",
@@ -417,7 +426,7 @@
         "comparator": "max",
         "value": 10
       },
-      "rationale": "R-06 — at most 10 posts in a day."
+      "rationale": "R-06 \u2014 at most 10 posts in a day."
     },
     {
       "businessUnitId": "personal",
@@ -429,7 +438,19 @@
         "comparator": "not_equals",
         "value": ""
       },
-      "rationale": "R-06 — a blank body is never a post, and resolution drives the count."
+      "rationale": "R-06 \u2014 a blank body is never a post, and resolution drives the count."
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-spend-floor",
+      "to": "con-spend-amount",
+      "bound": {
+        "variable": "charge_floor",
+        "comparator": "min",
+        "value": 0
+      },
+      "rationale": "R-01 \u2014 a negative charge is never a charge; the daily total only grows."
     }
   ]
 }
