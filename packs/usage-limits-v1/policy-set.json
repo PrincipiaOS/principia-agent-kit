@@ -1,0 +1,89 @@
+{
+  "policySetId": "ps-usage-limits-v1",
+  "organization": "REPLACE_WITH_YOUR_ORG_ID",
+  "conflictRule": "strictest-wins",
+  "enforced": [
+    {
+      "lever": "lev-spend-floor",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Charges are non-negative: a passing contribution can never decrement the daily total.",
+      "ruleIds": [
+        "R-01"
+      ]
+    },
+    {
+      "lever": "lev-charge-ceiling",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Per-charge cap: a single charge above 500 offers a compliant retry (modify).",
+      "ruleIds": [
+        "R-01"
+      ]
+    },
+    {
+      "lever": "lev-daily-ceiling",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Daily total cap on the sum aggregate: breaches escalate only \u2014 a running total is not an argument.",
+      "ruleIds": [
+        "R-02"
+      ]
+    },
+    {
+      "lever": "lev-home-currency",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Currency-surprise guard: only USD charges pass. Placeholder locale \u2014 edit the bound to change it.",
+      "ruleIds": [
+        "R-03"
+      ]
+    },
+    {
+      "lever": "lev-blocked-merchant",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Merchant deny-list placeholder: the denied value is a stand-in, not a real merchant.",
+      "ruleIds": [
+        "R-04"
+      ]
+    },
+    {
+      "lever": "lev-email-volume-cap",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Daily send-count cap on the count aggregate: the 31st send of a day denies.",
+      "ruleIds": [
+        "R-05"
+      ]
+    },
+    {
+      "lever": "lev-recipient-not-blank",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Sanity bound on the recipient \u2014 and the resolution driver for the count.",
+      "ruleIds": [
+        "R-05"
+      ]
+    },
+    {
+      "lever": "lev-social-posting-cap",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Daily post-count cap on the count aggregate: the 11th post of a day denies.",
+      "ruleIds": [
+        "R-06"
+      ]
+    },
+    {
+      "lever": "lev-post-not-blank",
+      "activeFrom": null,
+      "activeTo": null,
+      "note": "Sanity bound on the post body \u2014 and the resolution driver for the count.",
+      "ruleIds": [
+        "R-06"
+      ]
+    }
+  ],
+  "contextual": []
+}
