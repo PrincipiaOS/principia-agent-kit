@@ -7,12 +7,14 @@ Run from anywhere (the backend checkout must sit next to this repo):
         ../principia-agent-kit/packs/usage-limits-v1/simulate.py
 
 Expected: the daily-spend aggregate denies the charge that crosses the day's
-total ($30 pass → $80 deny at a projected 110 > 100), denied calls never
-contribute, a count aggregate stops the 31st email and the 11th post, the
-sanity bounds deny blank recipients/bodies, the currency and merchant
-guards deny surprises, the per-charge cap offers a modify retry, and a
-fresh day reads zero. All thresholds and the deny values are read from the
-pack files, so editing them keeps the simulation in sync.
+total (a pass, then a charge that projects past the daily ceiling), denied
+calls never contribute, a count aggregate stops the cap-plus-one-th email
+and post, the sanity bounds deny blank recipients/bodies, the currency and
+merchant guards deny surprises, the per-charge cap offers a modify retry,
+and a fresh day reads zero. Thresholds and the deny value are read from
+the pack files, so editing them keeps the simulation in sync (the printed
+prose does carry the scenario numbers, and the modify scenario assumes the
+per-charge ceiling exceeds what earlier scenarios have spent).
 
 The in-memory aggregate store mirrors what the evaluator service runs:
 the engine projects `stored + contributions this call` through an injected
@@ -160,7 +162,8 @@ print(f"$15 charge:          outcome=pass  daily_spend={total('daily_spend'):.0f
 
 v = run("charge_card", {"amount": 600, "currency": "USD", "merchant_name": "desk.example.com"})
 assert v.outcome == "fail" and v.corrective_action["variant"] == "modify", v.corrective_action  # type: ignore[attr-defined, index]
-assert "amount=500" in v.corrective_action["compliantExample"]  # type: ignore[index]
+per_charge_ceiling = int(bounds[("con-spend-amount", "charge_ceiling")])
+assert f"amount={per_charge_ceiling}" in v.corrective_action["compliantExample"]  # type: ignore[index]
 assert total("daily_spend") == 45
 print("                     per-charge breach: first breach wins → modify "
       f"({v.corrective_action['compliantExample']})")  # type: ignore[index]
@@ -188,7 +191,7 @@ print(f"email volume:        {EMAIL_CAP:.0f} sends pass, count commits +1 per re
 v = run("send_email", {"recipient_email": "one-too-many@example.com"})
 assert v.outcome == "fail" and v.failed_signal == "bound-breach", v.outcome  # type: ignore[attr-defined]
 assert total("emails_sent") == EMAIL_CAP
-print(f"                     the 31st send: 30+1=31 > {EMAIL_CAP:.0f} — denies before it runs")
+print(f"                     send {EMAIL_CAP:.0f}+1: {EMAIL_CAP:.0f}+1 > {EMAIL_CAP:.0f} — denies before it runs")
 
 v = run("send_email", {"recipient_email": ""})
 assert v.outcome == "fail" and v.failed_signal == "bound-breach", v.outcome  # type: ignore[attr-defined]
