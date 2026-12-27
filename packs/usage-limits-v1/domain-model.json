@@ -1,0 +1,435 @@
+{
+  "id": "dm-usage-limits-v1",
+  "version": "v1",
+  "scope": {
+    "organizationName": "Personal",
+    "domain": "Personal AI Assistant Usage"
+  },
+  "nodes": [
+    {
+      "id": "src-charge-amount",
+      "type": "source",
+      "businessUnitId": "personal",
+      "name": "Charge amount",
+      "description": "Where a charge's amount lives: the card tool's own arguments, 'amount' field. A number argument passing through identity — a non-number refuses the type check and fails closed (indeterminate).",
+      "toolName": "charge_card",
+      "parameterPath": "arguments.amount"
+    },
+    {
+      "id": "map-charge-amount",
+      "type": "mapping",
+      "businessUnitId": "personal",
+      "name": "Charge amount, as sent",
+      "description": "Identity: the amount is already in the concept's scale (whole currency units). No policy lives in the mapping.",
+      "transformation": {
+        "kind": "identity"
+      }
+    },
+    {
+      "id": "con-spend-amount",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Spend Amount",
+      "description": "The amount of one card charge. Bounded per charge by the ceiling lever; feeds the daily total through AGGREGATES_INTO.",
+      "conceptKey": "spend_amount",
+      "valueType": "number",
+      "unit": "USD"
+    },
+    {
+      "id": "con-daily-spend",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Daily Spend",
+      "description": "Engine-maintained running total of resolved spend amounts for the UTC day (window day, op sum). No mapping produces it — AGGREGATES_INTO edges feed it; its value on a call is the stored total plus what the call contributes.",
+      "conceptKey": "daily_spend",
+      "valueType": "number",
+      "unit": "USD",
+      "window": "day",
+      "op": "sum"
+    },
+    {
+      "id": "src-charge-currency",
+      "type": "source",
+      "businessUnitId": "personal",
+      "name": "Charge currency",
+      "description": "The currency code the charge carries. A currency the mandate does not name is a surprise, and surprises deny before the charge runs.",
+      "toolName": "charge_card",
+      "parameterPath": "arguments.currency"
+    },
+    {
+      "id": "map-charge-currency",
+      "type": "mapping",
+      "businessUnitId": "personal",
+      "name": "Currency code, as sent",
+      "description": "Identity: the code is compared exactly as sent (placeholder locale — widen via the lever, not the mapping).",
+      "transformation": {
+        "kind": "identity"
+      }
+    },
+    {
+      "id": "con-charge-currency",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Charge Currency",
+      "description": "The currency code of one card charge. Not an aggregate contributor — a plain bounded concept.",
+      "conceptKey": "charge_currency",
+      "valueType": "string"
+    },
+    {
+      "id": "src-merchant-name",
+      "type": "source",
+      "businessUnitId": "personal",
+      "name": "Merchant name",
+      "description": "The merchant identifier the charge names. Placeholder deny-list: replace the denied value with a merchant you actually want blocked, by editing the lever's bound.",
+      "toolName": "charge_card",
+      "parameterPath": "arguments.merchant_name"
+    },
+    {
+      "id": "map-merchant-name",
+      "type": "mapping",
+      "businessUnitId": "personal",
+      "name": "Merchant name, as sent",
+      "description": "Identity: exact string match. Decorated values ('Name <merchant>') are different strings and pass — state that to the human.",
+      "transformation": {
+        "kind": "identity"
+      }
+    },
+    {
+      "id": "con-merchant-name",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Merchant Name",
+      "description": "The merchant identifier of one card charge. Not an aggregate contributor — a plain bounded concept.",
+      "conceptKey": "merchant_name",
+      "valueType": "string"
+    },
+    {
+      "id": "src-email-recipient",
+      "type": "source",
+      "businessUnitId": "personal",
+      "name": "Outbound email recipient",
+      "description": "Where the recipient lives: the email tool's own arguments, 'recipient_email' field. A list-typed field refuses the identity mapping and fails closed (indeterminate).",
+      "toolName": "send_email",
+      "parameterPath": "arguments.recipient_email"
+    },
+    {
+      "id": "map-email-recipient",
+      "type": "mapping",
+      "businessUnitId": "personal",
+      "name": "Recipient address, as sent",
+      "description": "Identity: exact address match for the sanity bound; the count aggregate does not read the value at all.",
+      "transformation": {
+        "kind": "identity"
+      }
+    },
+    {
+      "id": "con-recipient-email",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Recipient Email",
+      "description": "The primary recipient address of one email send. Feeds the volume count through AGGREGATES_INTO (count ignores the value — only resolution counts).",
+      "conceptKey": "recipient_email",
+      "valueType": "string"
+    },
+    {
+      "id": "con-emails-sent",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Emails Sent",
+      "description": "Engine-maintained count of calls that resolved the recipient for the UTC day (window day, op count). Runaway email loops are the canonical personal-agent incident.",
+      "conceptKey": "emails_sent",
+      "valueType": "number",
+      "unit": "messages",
+      "window": "day",
+      "op": "count"
+    },
+    {
+      "id": "src-post-content",
+      "type": "source",
+      "businessUnitId": "personal",
+      "name": "Social post content",
+      "description": "The post body the social tool sends. Presence drives the count: a call without it resolves nothing and fails closed.",
+      "toolName": "social_post",
+      "parameterPath": "arguments.post_content"
+    },
+    {
+      "id": "map-post-content",
+      "type": "mapping",
+      "businessUnitId": "personal",
+      "name": "Post content, as sent",
+      "description": "Identity: the content is compared exactly as sent by the sanity bound; the count aggregate does not read the value.",
+      "transformation": {
+        "kind": "identity"
+      }
+    },
+    {
+      "id": "con-post-content",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Post Content",
+      "description": "The body of one social post. Feeds the posting count through AGGREGATES_INTO (count ignores the value).",
+      "conceptKey": "post_content",
+      "valueType": "string"
+    },
+    {
+      "id": "con-posts-sent",
+      "type": "concept",
+      "businessUnitId": "personal",
+      "name": "Posts Sent",
+      "description": "Engine-maintained count of calls that resolved the post body for the UTC day (window day, op count).",
+      "conceptKey": "posts_sent",
+      "valueType": "number",
+      "unit": "posts",
+      "window": "day",
+      "op": "count"
+    },
+    {
+      "id": "lev-charge-ceiling",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Charge Ceiling",
+      "description": "Per-charge cap. Breaches offer a modify corrective: the agent can retry with a compliant amount. Adjust the ceiling by editing this lever's bound and re-approving.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    },
+    {
+      "id": "lev-daily-ceiling",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Daily Purchase Ceiling",
+      "description": "The day's total-spend cap, bound on the aggregate concept. Breaches escalate only — a running total is not an argument, so no compliant retry value exists.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    },
+    {
+      "id": "lev-home-currency",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Home Currency",
+      "description": "Currency-surprise guard: only the home currency passes. Placeholder locale (USD) — widen or change it here, never in the mapping.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    },
+    {
+      "id": "lev-blocked-merchant",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Blocked Merchant",
+      "description": "Deny-list placeholder. A deny-form bound never offers a retry example — breaches escalate.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    },
+    {
+      "id": "lev-email-volume-cap",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Email Volume Cap",
+      "description": "Daily send-count cap, bound on the count aggregate. Escalate-only. The cap sits inside real envelopes (Gmail ~500/day web, ~150/day SMTP; deliverability guidance is 20-50/day for a new sender).",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    },
+    {
+      "id": "lev-recipient-not-blank",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Recipient Not Blank",
+      "description": "Sanity bound on the recipient — and the resolution driver: a count needs calls that resolve the contributor concept.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    },
+    {
+      "id": "lev-social-posting-cap",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Social Posting Cap",
+      "description": "Daily post-count cap, bound on the count aggregate. Escalate-only.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    },
+    {
+      "id": "lev-post-not-blank",
+      "type": "lever",
+      "businessUnitId": "personal",
+      "name": "Post Not Blank",
+      "description": "Sanity bound on the post body — and the resolution driver for the posting count.",
+      "owner": "Gowtam Reddy (owner)",
+      "mandateVersion": "v1"
+    }
+  ],
+  "edges": [
+    {
+      "businessUnitId": "personal",
+      "relationship": "REFERENCES_SOURCE",
+      "from": "src-charge-amount",
+      "to": "map-charge-amount"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MAPS_TO_CONCEPT",
+      "from": "map-charge-amount",
+      "to": "con-spend-amount"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "AGGREGATES_INTO",
+      "from": "con-spend-amount",
+      "to": "con-daily-spend"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "REFERENCES_SOURCE",
+      "from": "src-charge-currency",
+      "to": "map-charge-currency"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MAPS_TO_CONCEPT",
+      "from": "map-charge-currency",
+      "to": "con-charge-currency"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "REFERENCES_SOURCE",
+      "from": "src-merchant-name",
+      "to": "map-merchant-name"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MAPS_TO_CONCEPT",
+      "from": "map-merchant-name",
+      "to": "con-merchant-name"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "REFERENCES_SOURCE",
+      "from": "src-email-recipient",
+      "to": "map-email-recipient"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MAPS_TO_CONCEPT",
+      "from": "map-email-recipient",
+      "to": "con-recipient-email"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "AGGREGATES_INTO",
+      "from": "con-recipient-email",
+      "to": "con-emails-sent"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "REFERENCES_SOURCE",
+      "from": "src-post-content",
+      "to": "map-post-content"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MAPS_TO_CONCEPT",
+      "from": "map-post-content",
+      "to": "con-post-content"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "AGGREGATES_INTO",
+      "from": "con-post-content",
+      "to": "con-posts-sent"
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-charge-ceiling",
+      "to": "con-spend-amount",
+      "bound": {
+        "variable": "charge_ceiling",
+        "comparator": "max",
+        "value": 500
+      },
+      "rationale": "R-01 — a single charge above $500 needs the human, not the agent."
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-daily-ceiling",
+      "to": "con-daily-spend",
+      "bound": {
+        "variable": "daily_purchase_ceiling",
+        "comparator": "max",
+        "value": 100
+      },
+      "rationale": "R-02 — the day's running total stays under $100 without sign-off."
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-home-currency",
+      "to": "con-charge-currency",
+      "bound": {
+        "variable": "home_currency",
+        "comparator": "equals",
+        "value": "USD"
+      },
+      "rationale": "R-03 — a charge in any other currency is a surprise; surprises deny before the charge runs."
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-blocked-merchant",
+      "to": "con-merchant-name",
+      "bound": {
+        "variable": "blocked_merchant",
+        "comparator": "not_equals",
+        "value": "blocked-merchant.example.com"
+      },
+      "rationale": "R-04 — never charge this merchant (placeholder: edit the bound to your real deny-list entry)."
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-email-volume-cap",
+      "to": "con-emails-sent",
+      "bound": {
+        "variable": "email_volume_cap",
+        "comparator": "max",
+        "value": 30
+      },
+      "rationale": "R-05 — at most 30 sends in a day; the 31st denies before it runs."
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-recipient-not-blank",
+      "to": "con-recipient-email",
+      "bound": {
+        "variable": "recipient",
+        "comparator": "not_equals",
+        "value": ""
+      },
+      "rationale": "R-05 — a blank recipient is never a send, and resolution drives the count."
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-social-posting-cap",
+      "to": "con-posts-sent",
+      "bound": {
+        "variable": "social_posting_cap",
+        "comparator": "max",
+        "value": 10
+      },
+      "rationale": "R-06 — at most 10 posts in a day."
+    },
+    {
+      "businessUnitId": "personal",
+      "relationship": "MANAGES_BOUNDS",
+      "from": "lev-post-not-blank",
+      "to": "con-post-content",
+      "bound": {
+        "variable": "post",
+        "comparator": "not_equals",
+        "value": ""
+      },
+      "rationale": "R-06 — a blank body is never a post, and resolution drives the count."
+    }
+  ]
+}

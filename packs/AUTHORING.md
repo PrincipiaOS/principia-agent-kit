@@ -13,10 +13,11 @@ blanket-denies a tool at runtime.
 
 Last verified against principia-backend `main` (post PR #26 — the
 `not_equals` bound comparator and `lower` transform; policy-set-declared
-extraction — `docs/policy-set-declared-extraction.md` — and the 2026-12-25
-removal of the boolean-producing mapping kinds) and
+extraction — `docs/policy-set-declared-extraction.md` — the 2026-12-25
+removal of the boolean-producing mapping kinds, and the 2026-12-26
+aggregate concepts — `AGGREGATES_INTO`, `window`/`op`) and
 principia-agent-kit `main` (the needs-input retry in
-`internal/cli/check.go`), 2026-12-25.
+`internal/cli/check.go`), 2026-12-26.
 
 ## The policy set: three files
 
@@ -92,6 +93,68 @@ levers may deny different values (both binds land), and `allowed` + one
 `not_equals` deny together mean "allowed set minus the denied value" — the
 deny wins. An `equals` bound whose value a `not_equals` bound denies is a
 contradiction and refuses to compile.
+
+## Aggregate concepts — quantities the engine maintains across calls
+
+The four-node chain above binds what ONE call carries. Some mandates bind
+what MANY calls add up to — a day's total spend, a day's send count. Those
+are **aggregate concepts**: a concept that declares `window` and `op`
+(both fields together, always — one alone is refused), whose value is the
+evaluator's stored running total for `(organization, conceptKey, UTC day)`,
+never anything a single call carries:
+
+```json
+{
+  "id": "con-daily-spend",
+  "type": "concept",
+  "businessUnitId": "personal",
+  "name": "Daily Spend",
+  "conceptKey": "daily_spend",
+  "valueType": "number",
+  "window": "day",
+  "op": "sum"
+}
+```
+
+Rules that hold here, because an aggregate takes no source chain:
+
+- **No mapping produces it.** A `MAPS_TO_CONCEPT` edge into an aggregate is
+  refused — its value is engine-maintained, not call-resolved. It is fed
+  only by a fifth relationship: `AGGREGATES_INTO`, concept → concept, from
+  a resolved **contributor** concept.
+- **A contributor must resolve and be bounded by an enforced lever.** Its
+  value never resolves on a call whose lever is contextual or whose source
+  is response-side — the aggregate would silently under-count, and the
+  compile refuses exactly that. The contributor must sit in the aggregate's
+  own business unit, and for `op: "sum"` it must be a number concept
+  (`count` ignores values, so any scalar concept may feed a count).
+- **No aggregate feeds another.** An aggregate's value is a total of call
+  contributions, so an `AGGREGATES_INTO` edge between two aggregates is a
+  cycle nothing grounds.
+- **`valueType` is `number`** — `sum` and `count` are numeric operations.
+- **`conceptKey` is the storage identity.** Two aggregate concepts sharing
+  a key are one counter with two bound sets — refused.
+
+What the evaluator does with it, so you can explain the cap to the human:
+
+- On a call, the aggregate row judges `stored + contributions this call`
+  (sum: each resolved contributor value once per contributor concept, even
+  when two paths resolve it; count: 1 per resolving contributor concept).
+- **Combine-on-pass**: only a *passing* call commits its contribution, and
+  it commits before the allow is sent. Denied and indeterminate calls never
+  contribute — retrying a denied charge cannot spend its way past the cap.
+- The day bucket is the call's **declared `occurred_at`'s UTC day** — a
+  replayed historical call accrues to its declared day, never inflating
+  today; a fresh day starts at 0.
+- An aggregate breach always **escalates** — there is no argument value to
+  retry with (charging $30 less does not un-spend today's $110) — and a
+  per-call bound on the same call is judged first (first breach wins).
+- `op` is the extension point: `sum` and `count` are what exists today;
+  anything else is refused until the engine grows it.
+
+Authoring shape: wire the contributor exactly as the chain above, then add
+the aggregate concept and the edge — `packs/usage-limits-v1/` is the
+reference for both ops in one pack.
 
 ## Policy set and rulebook
 
