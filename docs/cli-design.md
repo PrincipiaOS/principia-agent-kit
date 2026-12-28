@@ -522,7 +522,7 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Files: `internal/receipts` tests → committed vectors file (record → canonical bytes → hash triples)
   - Verify: the copied `canonical.go` in agent-kit passes the identical vectors
 - [ ] **T5 (P2, human: ~2h / CC: ~15min)** — principia-backend — §4.6 ingest extension carries `outcome` alongside the verdict fields
-  - Surfaced by: R1/D1 + launch plan §4.6 (from_receipt_line today drops verdict fields, traffic_samples.py:339-349)
+  - Surfaced by: R1/D1 + launch plan §4.6 (from_receipt_line today drops verdict fields, traffic_samples.py:315-325)
   - Files: `app/services/traffic_samples.py`, persisted receipt columns, postman folder `10`-adjacent cases
   - Verify: integration case shows verdict + outcome fields persisted and returned in the portal payload
 

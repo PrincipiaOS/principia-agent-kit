@@ -72,8 +72,8 @@ response's `organization` field).
 # 0. Patch your org into the policy set (submission checks it).
 jq --arg org "$ORG" '.organization = $org' policy-set.json > /tmp/ps.json
 
-# 1. Submit → the response carries the three policy-check results. No call
-#    log needed for a personal pack: mapping-lint is reported as skipped
+# 1. Submit → the response carries the three policy-check results. No traffic
+#    sample needed for a personal pack: mapping-lint is reported as skipped
 #    (its residual risk is stated in the check itself), and approval rests
 #    on compile + traceability. Once your agent has made real calls, you
 #    can attach a traffic sample (your receipts ledger works: see the API

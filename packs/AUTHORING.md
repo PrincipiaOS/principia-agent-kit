@@ -272,7 +272,7 @@ policy-set-declared contract is host-agnostic.
   without one, mapping-lint is reported as skipped (its residual risk is
   stated in the row). Attaching a traffic sample later means a **resubmission**
   with `traffic_sample_id` — there is no attach endpoint — and the lint needs
-  ≥ 10 observed calls of the guarded tool in that log (`sparse_tool`
+  ≥ 10 observed calls of the guarded tool in that sample (`sparse_tool`
   otherwise).
 
 ## The probe diagnostic — one probe, one receipts line
