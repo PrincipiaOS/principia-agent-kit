@@ -7,7 +7,7 @@ import (
 )
 
 // Uploader is the sync transport: POST the batch to the control plane's
-// call-logs endpoint with the cpk_ bearer (§5.3). The manual `sync`
+// traffic-samples endpoint with the cpk_ bearer (§5.3). The manual `sync`
 // command wires the HTTP client and consent flow around Flush; the core
 // lives here so the watermark contract is testable without the backend
 // (§4.5/§4.6 are pending increments).

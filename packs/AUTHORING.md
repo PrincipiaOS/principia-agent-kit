@@ -268,10 +268,10 @@ policy-set-declared contract is host-agnostic.
 - Otherwise the API is your validator: submission runs three deterministic
   checks (compile, mapping-lint, traceability) and returns their results —
   a 422 names the file and the parse error; failing checks come back as
-  structured rows. Fix what they name, resubmit. **No call log is needed**;
+  structured rows. Fix what they name, resubmit. **No traffic sample is needed**;
   without one, mapping-lint is reported as skipped (its residual risk is
-  stated in the row). Attaching a call log later means a **resubmission**
-  with `call_log_id` — there is no attach endpoint — and the lint needs
+  stated in the row). Attaching a traffic sample later means a **resubmission**
+  with `traffic_sample_id` — there is no attach endpoint — and the lint needs
   ≥ 10 observed calls of the guarded tool in that log (`sparse_tool`
   otherwise).
 
@@ -305,7 +305,7 @@ quota, malformed input) still deny.
 ## The lifecycle and your credential
 
 1. You author and **submit** (`POST /api/v1/policy-sets`, multipart: the
-   three files — `rulebook` is optional — plus `label`; `call_log_id`
+   three files — `rulebook` is optional — plus `label`; `traffic_sample_id`
    optional). This needs a `service` or `admin` key.
 2. The **human approves** — in the Principia portal (give them the link:
    `https://app.principiaos.com/policy-sets?version=<N>` from the submit

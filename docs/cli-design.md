@@ -44,7 +44,7 @@ Binary name: `principia`. Language: Go (static binary — hooks execute a binary
 | FR-A1 | `principia check`: stdin hook JSON → extraction → `POST /v1/evaluate` → verdict rendered per the Claude Code hook protocol; exit codes per §9 here (launch plan §5.1) | §5 |
 | FR-A2 | `principia login`: device pairing — request code, wait for portal claim, receive `cpk_` + `evt_` secrets once, store in OS keychain (launch plan §4.4) | §4.4 |
 | FR-A3 | `principia packs list` / `packs pin <name>`: catalog read + content-addressed pin (launch plan §4.3) | §4.3 |
-| FR-A4 | `principia sync`: flush the receipt buffer to `POST /api/v1/call-logs`; first flush shows the consent line (launch plan §4.6, §8 step 6) | §4.6 |
+| FR-A4 | `principia sync`: flush the receipt buffer to `POST /api/v1/traffic-samples`; first flush shows the consent line (launch plan §4.6, §8 step 6) | §4.6 |
 | FR-A5 | `principia status`: org, pinned policy version+digest, quota remaining, buffer size, **coverage** (% of recent calls not-applicable vs decided) | §5 |
 | FR-A6 | Shadow mode: unauthenticated `check` emits shadow receipts (`code: "shadow"`), never blocks, arguments never leave the machine | §6 |
 | FR-A7 | Receipts are `receipt`-type records: exgress Record schema + the verdict fields; local JSONL buffer that never loses a receipt on backend failure | §4.6, §3 |
@@ -75,7 +75,7 @@ Claude Code ──PreToolUse hook──▶ `principia check`
                                     │ 4. append receipt to JSONL buffer (always, every path)
                                     └─ 5. render verdict: exit 0 + JSON | exit 2 + stderr (§9)
                                                            │
-                                       `principia sync` ── batched POST /api/v1/call-logs ──▶ control plane ──▶ portal ledger
+                                       `principia sync` ── batched POST /api/v1/traffic-samples ──▶ control plane ──▶ portal ledger
 ```
 
 Process-per-call in M1. No long-running process, no local cache of policies, no state beyond config + keychain + the receipt buffer. Every `check` pays TCP+TLS setup; that is the named cost of not shipping the local engine (M3) — measured in beta, exited via the daemon option (M2) or the M3 engine.
@@ -169,7 +169,7 @@ Every hooks.json entry carries a ~10 s `timeout`; see §8 for the fail-closed wr
 | `POST /api/v1/device-pairings/{code}:claim` | WorkOS human session (portal-side) | portal | CLI never calls this — the human claims, the CLI polls |
 | `GET /api/v1/packs/catalog` | `cpk_` | `packs list` | name, description, digest, rule summary, **coverage boundary** |
 | `POST /api/v1/packs/catalog/{digest}:pin` | `cpk_` | `packs pin` | content-addressed copy into the caller's org |
-| `POST /api/v1/call-logs` | `cpk_` | `sync` | must accept `receipt`-type records and **persist the receipt fields** (`verdict`, `rule`, `corrective_action`, `policy_version`, `policy_digest`) — today's `from_receipt_line` drops them; extending it is the backend's §4.6 increment |
+| `POST /api/v1/traffic-samples` | `cpk_` | `sync` | must accept `receipt`-type records and **persist the receipt fields** (`verdict`, `rule`, `corrective_action`, `policy_version`, `policy_digest`) — today's `from_receipt_line` drops them; extending it is the backend's §4.6 increment |
 | `429` on any of the above | — | all | structured `quota_exceeded` body → rendered as a calm block; buffered data retained and retried later |
 | eval allow-response `outcome` field (D1/R1) | `evt_` | `check`, `status` coverage | **owed backend increment**: `app/eval/` stamps `outcome` on allow responses; spec doc + contract cases updated alongside §4.6 |
 
@@ -212,7 +212,7 @@ The hot path; reads hook JSON on stdin, never interactive. Order of operations (
 
 ### 6.4 `sync`
 
-Flush the buffer: read unsynced receipts, batch-post to `POST /api/v1/call-logs` (`cpk_` bearer), advance the synced watermark only on success (fail-safe: unreachable backend never loses a receipt — FR-A7). First-ever flush shows the consent line (delta 8): "sync will upload N buffered calls" — shadow receipts observed pre-auth include arguments; consent at signup, not a silent backfill (launch plan §8 step 6). `429` → calm block, watermark untouched. Automatic post-batch sync is M2.
+Flush the buffer: read unsynced receipts, batch-post to `POST /api/v1/traffic-samples` (`cpk_` bearer), advance the synced watermark only on success (fail-safe: unreachable backend never loses a receipt — FR-A7). First-ever flush shows the consent line (delta 8): "sync will upload N buffered calls" — shadow receipts observed pre-auth include arguments; consent at signup, not a silent backfill (launch plan §8 step 6). `429` → calm block, watermark untouched. Automatic post-batch sync is M2.
 
 ### 6.5 `status`
 
@@ -323,7 +323,7 @@ The verdict-source column mirrors the evaluator router as built (launch plan §1
 
 ## REVIEW RECORD (plan-eng-review 2026-12-17)
 
-Fixed target: `docs/cli-design.md` — this file, the CLI requirements & design doc. Reviewer: ZCode `/plan-eng-review` (gstack). Evidence sources: principia-backend `app/eval/{schemas,evaluate}.py`, `app/services/call_logs.py`, live eval service probes (deploy run succeeded; `/health` 200; anonymous `/v1/evaluate` 401), web verification of the Claude Code hooks runtime, launch plan `onboarding-individual-launch-plan.md`.
+Fixed target: `docs/cli-design.md` — this file, the CLI requirements & design doc. Reviewer: ZCode `/plan-eng-review` (gstack). Evidence sources: principia-backend `app/eval/{schemas,evaluate}.py`, `app/services/traffic_samples.py`, live eval service probes (deploy run succeeded; `/health` 200; anonymous `/v1/evaluate` 401), web verification of the Claude Code hooks runtime, launch plan `onboarding-individual-launch-plan.md`.
 
 ### Scope record (complexity gate B, 2026-12-17)
 feature answers: no cuts proposed — M1 scope is the committed launch-plan scope (§12 here); M2/M3 deferrals stand
@@ -482,7 +482,7 @@ Safer separation: agent-kit stays its own repo per launch plan §2 (blast-radius
 |---|---|---|---|
 | check → evaluate | evaluator down / timeout / 5xx | §11.1/§11.2 golden; exit 2 + receipt | calm blocked reason, fail-closed |
 | check → receipt append | disk full / I/O error | test G5; never blocks the call (R13) | verdict proceeds; drop counted in `status` |
-| sync → call-logs | backend down / 429 | watermark untouched; calm block | "N buffered, will retry"; data retained |
+| sync → traffic-samples | backend down / 429 | watermark untouched; calm block | "N buffered, will retry"; data retained |
 | login → pairing | expiry / hijack / claim-by-other | §11.4 | distinct calm terminal states |
 | hook runtime | binary missing / SIGKILLed | `|| exit 2` wrapper; kill-the-binary E2E (launch gate) | call blocked |
 | hook runtime | pathological hang past ~10 s timeout | R6 residual — named fail-open hole | call proceeds (documented; budgets minimize) |
@@ -522,8 +522,8 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Files: `internal/receipts` tests → committed vectors file (record → canonical bytes → hash triples)
   - Verify: the copied `canonical.go` in agent-kit passes the identical vectors
 - [ ] **T5 (P2, human: ~2h / CC: ~15min)** — principia-backend — §4.6 ingest extension carries `outcome` alongside the verdict fields
-  - Surfaced by: R1/D1 + launch plan §4.6 (from_receipt_line today drops verdict fields, call_logs.py:339-349)
-  - Files: `app/services/call_logs.py`, persisted receipt columns, postman folder `10`-adjacent cases
+  - Surfaced by: R1/D1 + launch plan §4.6 (from_receipt_line today drops verdict fields, traffic_samples.py:339-349)
+  - Files: `app/services/traffic_samples.py`, persisted receipt columns, postman folder `10`-adjacent cases
   - Verify: integration case shows verdict + outcome fields persisted and returned in the portal payload
 
 ### Unresolved decisions

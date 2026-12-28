@@ -76,7 +76,7 @@ jq --arg org "$ORG" '.organization = $org' policy-set.json > /tmp/ps.json
 #    log needed for a personal pack: mapping-lint is reported as skipped
 #    (its residual risk is stated in the check itself), and approval rests
 #    on compile + traceability. Once your agent has made real calls, you
-#    can attach a call log (your receipts ledger works: see the API
+#    can attach a traffic sample (your receipts ledger works: see the API
 #    reference) to get the lint.
 SUBMIT=$(curl -s -X POST "$CP/api/v1/policy-sets" -H "Authorization: Bearer $CPK" \
   -F label="personal-assistant-v2" \
